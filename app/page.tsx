@@ -5,7 +5,7 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Mirenta",
   description:
-    "Easily create high performing ChatGPT paid ads with Mirenta",
+    "Mirenta runs autonomous AI agents that reactivate overdue veterinary patients over text and phone — on a pay-per-kept-appointment model. If we don't fill chairs, we don't get paid.",
 };
 
 export default function Home() {
@@ -13,12 +13,12 @@ export default function Home() {
     <>
       <LandingHeader />
       <LandingHero
-        title={"Make your cold emails unique & unforgettable"}
+        title={"AI Agents That Bring Overdue Patients Back to the Vet"}
         subtitle={
-          "The first automated outreach email platform that builds a custom site for every prospect"
+          "Autonomous AI agents that text and call every overdue patient until the appointment is booked and kept — so your clinic doesn't have to. Flat fee per kept appointment, nothing more."
         }
-        buttonTitle="Get Started"
-        href="/sign-up"
+        buttonTitle="Book a Demo"
+        href="https://tally.so/r/WOjVDa"
       />
     </>
   );

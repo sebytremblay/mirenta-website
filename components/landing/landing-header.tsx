@@ -48,7 +48,13 @@ const LandingHeader: React.FC = () => {
           <a href="/sign-in">Sign In</a>
         </Button>
         <Button asChild>
-          <a href="/sign-up">Get Started</a>
+          <a
+            href="https://tally.so/r/WOjVDa"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Book a Demo
+          </a>
         </Button>
       </div>
     </header>
