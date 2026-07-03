@@ -2,7 +2,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { Button } from "../ui/button";
 
-
 const navLinks = [
   { label: "Privacy Policy", href: "/privacy-policy" },
   {
@@ -44,9 +43,9 @@ const LandingHeader: React.FC = () => {
       </nav>
 
       <div className="flex items-center space-x-3">
-        <Button variant="ghost" asChild>
+        {/* <Button variant="ghost" asChild>
           <a href="/sign-in">Sign In</a>
-        </Button>
+        </Button> */}
         <Button asChild>
           <a
             href="https://tally.so/r/WOjVDa"
