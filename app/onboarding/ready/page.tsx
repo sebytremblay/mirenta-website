@@ -1,4 +1,4 @@
-import { completeOnboardingAction } from "@/lib/auth";
+import { completeOnboardingAction } from "@/lib/auth/actions";
 import { SubmitButton } from "@/components/auth/submit-button";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";

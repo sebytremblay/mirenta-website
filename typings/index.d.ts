@@ -38,34 +38,101 @@ declare namespace models {
     role: OrgRole;
   }
 
-  type CtaType = "shop_now" | "book_now" | "sign_up" | "learn_more";
-  type ImageOrientation = "portrait" | "landscape";
-  type ConversationRole = "user" | "assistant";
-
-  interface IConversationMessage {
-    role: ConversationRole;
+  interface IKnowledge extends Timestamps {
+    id: string;
+    org_id: string;
+    name: string;
     content: string;
   }
 
-  interface ICompetitorAd extends Timestamps {
+  interface IContact extends Timestamps {
     id: string;
-    advertiser_name: string;
-    favicon_url: string | null;
-    headline: string;
-    description: string | null;
-    image_url: string | null;
-    image_orientation: ImageOrientation | null;
-    cta_text: string | null;
-    cta_type: CtaType | null;
-    landing_page_url: string | null;
-    price: number | null;
-    currency_code: string | null;
-    rating: number | null;
-    category: string | null;
-    language: string;
-    first_seen_at: string;
-    last_seen_at: string;
-    is_active: boolean;
-    conversation_context: IConversationMessage[] | null;
+    org_id: string;
+    first_name: string | null;
+    last_name: string | null;
+    email: string | null;
+    phone: string | null;
+    first_seen_at: string | null;
+    last_seen_at: string | null;
+    opted_out_at: string | null;
+  }
+
+  type ConversationStatus =
+    | "active"
+    | "paused"
+    | "booked"
+    | "opted_out"
+    | "handed_off"
+    | "stale";
+  type ConversationChannel = "sms" | "voice";
+
+  interface IConversation extends Timestamps {
+    id: string;
+    org_id: string;
+    contact_id: string;
+    goal: string | null;
+    status: ConversationStatus;
+    last_channel: ConversationChannel | null;
+    next_scheduled_action_at: string | null;
+  }
+
+  type MessageSenderType = "agent" | "contact";
+
+  interface IMessage {
+    id: string;
+    conversation_id: string;
+    sender_type: MessageSenderType;
+    body: string;
+    status: string | null;
+    provider_id: string | null;
+    created_at: string;
+  }
+
+  type CallDirection = "inbound" | "outbound";
+
+  interface ICallSession {
+    id: string;
+    conversation_id: string;
+    direction: CallDirection;
+    duration_seconds: number | null;
+    recording_url: string | null;
+    provider_id: string | null;
+    created_at: string;
+  }
+
+  type CallTranscriptSpeaker = "agent" | "contact";
+
+  interface ICallTranscript {
+    id: string;
+    call_session_id: string;
+    speaker: CallTranscriptSpeaker;
+    utterance: string;
+    turn_index: number;
+    created_at: string;
+  }
+
+  type AppointmentStatus =
+    | "booked"
+    | "kept"
+    | "no_show"
+    | "cancelled"
+    | "rescheduled";
+
+  interface IAppointment extends Timestamps {
+    id: string;
+    org_id: string;
+    conversation_id: string | null;
+    contact_id: string;
+    starts_at: string;
+    status: AppointmentStatus;
+  }
+
+  // Row shape of the `conversation_timeline` view
+  interface IConversationTimelineEntry {
+    conversation_id: string;
+    channel: ConversationChannel;
+    speaker: string;
+    content: string;
+    occurred_at: string;
   }
 }

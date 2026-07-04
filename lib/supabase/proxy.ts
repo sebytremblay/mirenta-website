@@ -33,7 +33,10 @@ export async function updateSession(request: NextRequest) {
   const { pathname } = request.nextUrl
   const isAuthRoute = ["/sign-in", "/sign-up", "/forgot-password"].includes(pathname)
   const isOnboarding = pathname.startsWith("/onboarding")
-  const isProtected = pathname.startsWith("/dashboard") || pathname.startsWith("/home")
+  const isProtected =
+    pathname.startsWith("/dashboard") ||
+    pathname.startsWith("/contacts") ||
+    pathname.startsWith("/knowledge")
   const isPublic = pathname === "/" || pathname.startsWith("/auth") || pathname.startsWith("/privacy-policy") || pathname.startsWith("/about-us") || pathname.startsWith("/changelog")
 
   // Not signed in — protect onboarding and dashboard routes
@@ -57,7 +60,7 @@ export async function updateSession(request: NextRequest) {
 
   if (onboarded && (isAuthRoute || isOnboarding)) {
     const url = request.nextUrl.clone()
-    url.pathname = "/home"
+    url.pathname = "/contacts"
     return NextResponse.redirect(url)
   }
 

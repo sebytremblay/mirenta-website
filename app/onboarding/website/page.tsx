@@ -1,4 +1,4 @@
-import { saveWebsiteAction } from "@/lib/auth";
+import { saveWebsiteAction } from "@/lib/auth/actions";
 import { Input } from "@/components/ui/input";
 import { SubmitButton } from "@/components/auth/submit-button";
 import Image from "next/image";

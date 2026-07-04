@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Home, Settings } from "lucide-react"
+import { BookOpen, Contact, Settings } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
 import {
@@ -42,9 +42,17 @@ export function AppSidebar() {
               <SidebarMenu>
                 <SidebarMenuItem>
                   <SidebarMenuButton asChild>
-                    <Link href="/home">
-                      <Home />
-                      <span>Home</span>
+                    <Link href="/contacts">
+                      <Contact />
+                      <span>Contacts</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+                <SidebarMenuItem>
+                  <SidebarMenuButton asChild>
+                    <Link href="/knowledge">
+                      <BookOpen />
+                      <span>Knowledge</span>
                     </Link>
                   </SidebarMenuButton>
                 </SidebarMenuItem>

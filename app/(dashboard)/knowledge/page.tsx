@@ -1,10 +1,8 @@
 import {
   Breadcrumb,
   BreadcrumbItem,
-  BreadcrumbLink,
   BreadcrumbList,
   BreadcrumbPage,
-  BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -14,34 +12,27 @@ import {
 } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/shared/app-sidebar";
 import { createClient } from "@/lib/supabase/server";
-import { redirect, notFound } from "next/navigation";
-import { AccountHero } from "@/components/home/account-hero";
+import { redirect } from "next/navigation";
+import { NewArticleDialog } from "@/components/knowledge/new-article-dialog";
+import { KnowledgeTable } from "@/components/knowledge/knowledge-table";
 
-export default async function Page({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+export default async function KnowledgePage() {
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) redirect("/sign-in");
 
-  const { id } = await params;
-  const { data: ad } = await supabase
-    .from("competitor_ads")
+  const { data: entries } = await supabase
+    .from("knowledge")
     .select("*")
-    .eq("id", id)
-    .single();
-
-  if (!ad) notFound();
+    .order("updated_at", { ascending: false });
 
   return (
     <SidebarProvider>
       <AppSidebar />
       <SidebarInset>
-        <header className="flex h-16 shrink-0 items-center gap-2">
+        <header className="flex h-16 shrink-0 items-center justify-between gap-2 border-b px-4">
           <div className="flex items-center gap-2 px-4">
             <SidebarTrigger className="-ml-1" />
             <Separator
@@ -51,18 +42,16 @@ export default async function Page({
             <Breadcrumb>
               <BreadcrumbList>
                 <BreadcrumbItem className="hidden md:block">
-                  <BreadcrumbLink href="/home">Home</BreadcrumbLink>
-                </BreadcrumbItem>
-                <BreadcrumbSeparator className="hidden md:block" />
-                <BreadcrumbItem>
-                  <BreadcrumbPage>{ad.advertiser_name}</BreadcrumbPage>
+                  <BreadcrumbPage>Knowledge</BreadcrumbPage>
                 </BreadcrumbItem>
               </BreadcrumbList>
             </Breadcrumb>
           </div>
+          <NewArticleDialog />
         </header>
-
-        <AccountHero ad={ad as models.ICompetitorAd} />
+        <div className="flex flex-1 flex-col gap-4 p-4">
+          <KnowledgeTable entries={entries} />
+        </div>
       </SidebarInset>
     </SidebarProvider>
   );
