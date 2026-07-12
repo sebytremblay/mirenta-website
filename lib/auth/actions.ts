@@ -2,9 +2,17 @@
 
 import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
-import { createAdminClient } from "@/lib/supabase/admin"
 import { encodedRedirect } from "@/lib/utils"
 import { getPostHogClient } from "@/lib/posthog-server"
+import { requireAccessToken } from "@/lib/api/auth"
+import { ApiError } from "@/lib/api/client"
+import {
+  createOrganization,
+  listOrganizations,
+  updateOrganization,
+} from "@/lib/api/organizations"
+import { getPrimaryOrgId } from "@/lib/api/org"
+import { updateMyProfile } from "@/lib/api/profiles"
 
 export async function signUpAction(formData: FormData) {
   const email = formData.get("email")?.toString()
@@ -89,20 +97,17 @@ export async function saveNameAction(formData: FormData) {
   const full_name = formData.get("full_name")?.toString()
   if (!full_name) return encodedRedirect("error", "/onboarding/name", "Please enter your name.")
 
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect("/sign-in")
+  const { userId, accessToken } = await requireAccessToken()
 
-  const admin = createAdminClient()
-  const { error } = await admin
-    .from("profiles")
-    .update({ full_name })
-    .eq("id", user.id)
-
-  if (error) return encodedRedirect("error", "/onboarding/name", error.message)
+  try {
+    await updateMyProfile(accessToken, { full_name })
+  } catch (error) {
+    const message = error instanceof ApiError ? error.message : "Failed to save name."
+    return encodedRedirect("error", "/onboarding/name", message)
+  }
 
   const posthog = getPostHogClient()
-  posthog.capture({ distinctId: user.id, event: "onboarding_name_completed", properties: { user_id: user.id } })
+  posthog.capture({ distinctId: userId, event: "onboarding_name_completed", properties: { user_id: userId } })
   await posthog.shutdown()
 
   redirect("/onboarding/company")
@@ -112,55 +117,26 @@ export async function saveCompanyAction(formData: FormData) {
   const name = formData.get("company_name")?.toString()
   if (!name) return encodedRedirect("error", "/onboarding/company", "Please enter your company name.")
 
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect("/sign-in")
+  const { userId, accessToken } = await requireAccessToken()
 
-  const admin = createAdminClient()
-
-  // Check if the user already has an org from a previous (partial) onboarding attempt
-  const { data: existingMembership } = await admin
-    .from("organization_members")
-    .select("org_id")
-    .eq("user_id", user.id)
-    .eq("role", "owner")
-    .single()
-
-  if (existingMembership) {
-    const { error } = await admin
-      .from("organizations")
-      .update({ name })
-      .eq("id", existingMembership.org_id)
-
-    if (error) return encodedRedirect("error", "/onboarding/company", error.message)
-
-    const posthog = getPostHogClient()
-    posthog.capture({ distinctId: user.id, event: "onboarding_company_completed", properties: { user_id: user.id } })
-    await posthog.shutdown()
-
-    redirect("/onboarding/website")
+  try {
+    const existing = await listOrganizations(accessToken)
+    if (existing.length > 0) {
+      await updateOrganization(accessToken, existing[0].id, { name })
+    } else {
+      const slug =
+        name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "") +
+        "-" +
+        Math.random().toString(36).slice(2, 6)
+      await createOrganization(accessToken, { name, slug })
+    }
+  } catch (error) {
+    const message = error instanceof ApiError ? error.message : "Failed to save company."
+    return encodedRedirect("error", "/onboarding/company", message)
   }
 
-  // No org yet — create one
-  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "")
-    + "-" + Math.random().toString(36).slice(2, 6)
-
-  const { data: org, error: orgError } = await admin
-    .from("organizations")
-    .insert({ name, slug })
-    .select("id")
-    .single()
-
-  if (orgError) return encodedRedirect("error", "/onboarding/company", orgError.message)
-
-  const { error: memberError } = await admin
-    .from("organization_members")
-    .insert({ org_id: org.id, user_id: user.id, role: "owner" })
-
-  if (memberError) return encodedRedirect("error", "/onboarding/company", memberError.message)
-
   const posthog = getPostHogClient()
-  posthog.capture({ distinctId: user.id, event: "onboarding_company_completed", properties: { user_id: user.id } })
+  posthog.capture({ distinctId: userId, event: "onboarding_company_completed", properties: { user_id: userId } })
   await posthog.shutdown()
 
   redirect("/onboarding/website")
@@ -170,52 +146,45 @@ export async function saveWebsiteAction(formData: FormData) {
   const website_url = formData.get("website_url")?.toString()
   if (!website_url) return encodedRedirect("error", "/onboarding/website", "Please enter your website.")
 
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect("/sign-in")
+  const { userId, accessToken } = await requireAccessToken()
 
-  const admin = createAdminClient()
-
-  const { data: membership } = await admin
-    .from("organization_members")
-    .select("org_id")
-    .eq("user_id", user.id)
-    .eq("role", "owner")
-    .single()
-
-  if (!membership) return encodedRedirect("error", "/onboarding/website", "No organization found.")
-
-  const { error } = await admin
-    .from("organizations")
-    .update({ website_url })
-    .eq("id", membership.org_id)
-
-  if (error) return encodedRedirect("error", "/onboarding/website", error.message)
+  try {
+    const orgId = await getPrimaryOrgId(accessToken)
+    if (!orgId) {
+      return encodedRedirect("error", "/onboarding/website", "No organization found.")
+    }
+    await updateOrganization(accessToken, orgId, { website_url })
+  } catch (error) {
+    const message = error instanceof ApiError ? error.message : "Failed to save website."
+    return encodedRedirect("error", "/onboarding/website", message)
+  }
 
   const posthog = getPostHogClient()
-  posthog.capture({ distinctId: user.id, event: "onboarding_website_completed", properties: { user_id: user.id, website_url } })
+  posthog.capture({
+    distinctId: userId,
+    event: "onboarding_website_completed",
+    properties: { user_id: userId, website_url },
+  })
   await posthog.shutdown()
 
   redirect("/onboarding/ready")
 }
 
 export async function completeOnboardingAction() {
+  const { userId, accessToken } = await requireAccessToken()
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect("/sign-in")
 
-  const admin = createAdminClient()
-  const { error } = await admin
-    .from("profiles")
-    .update({ onboarding_completed: true })
-    .eq("id", user.id)
-
-  if (error) return encodedRedirect("error", "/onboarding/ready", error.message)
+  try {
+    await updateMyProfile(accessToken, { onboarding_completed: true })
+  } catch (error) {
+    const message = error instanceof ApiError ? error.message : "Failed to complete onboarding."
+    return encodedRedirect("error", "/onboarding/ready", message)
+  }
 
   await supabase.auth.updateUser({ data: { onboarding_completed: true } })
 
   const posthog = getPostHogClient()
-  posthog.capture({ distinctId: user.id, event: "onboarding_completed", properties: { user_id: user.id } })
+  posthog.capture({ distinctId: userId, event: "onboarding_completed", properties: { user_id: userId } })
   await posthog.shutdown()
 
   redirect("/contacts")

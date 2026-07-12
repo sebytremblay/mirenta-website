@@ -1,65 +1,51 @@
-import { MessageSquare, Phone as PhoneIcon } from "lucide-react"
 import { Separator } from "@/components/ui/separator"
-import { cn } from "@/lib/utils"
-import { formatMessageTime, groupTimelineByChannel } from "@/lib/contacts/timeline"
+import {
+  formatMessageTime,
+  formatTimelineKind,
+  timelineEntryDetail,
+} from "@/lib/contacts/timeline"
 
 export function ContactTimeline({
   entries,
 }: {
-  entries: models.IConversationTimelineEntry[]
+  entries: models.ITimelineEntry[]
 }) {
-  const timelineBlocks = groupTimelineByChannel(entries)
+  const ordered = [...entries].sort(
+    (a, b) =>
+      new Date(a.occurred_at).getTime() - new Date(b.occurred_at).getTime()
+  )
 
   return (
     <div className="flex flex-col gap-3 lg:col-span-2">
-      <h2 className="text-sm font-semibold">Messages & Conversations</h2>
-      <div className="flex flex-col gap-6 rounded-2xl border border-border bg-card p-6">
-        {timelineBlocks.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No conversations yet.</p>
+      <h2 className="text-sm font-semibold">Activity</h2>
+      <div className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-6">
+        {ordered.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No activity yet.</p>
         ) : (
-          timelineBlocks.map((block, blockIndex) => (
-            <div key={blockIndex} className="flex flex-col gap-4">
-              {blockIndex > 0 && <Separator />}
-              <div className="flex items-center gap-2">
-                {block.channel === "sms" ? (
-                  <MessageSquare className="size-4 text-muted-foreground" />
-                ) : (
-                  <PhoneIcon className="size-4 text-muted-foreground" />
-                )}
-                <span className="text-sm font-semibold">
-                  {block.channel === "sms"
-                    ? "Text Conversation"
-                    : "Phone Conversation"}
-                </span>
-              </div>
-              <div className="flex flex-col gap-3">
-                {block.entries.map((entry, entryIndex) => (
-                  <div
-                    key={entryIndex}
-                    className={cn(
-                      "flex flex-col gap-1",
-                      entry.speaker === "contact" ? "items-end" : "items-start"
-                    )}
-                  >
-                    <div
-                      className={cn(
-                        "max-w-[80%] rounded-2xl px-4 py-3 text-sm",
-                        entry.speaker === "contact"
-                          ? "bg-foreground text-background"
-                          : "bg-muted"
-                      )}
-                    >
-                      {entry.content}
-                    </div>
-                    <span className="text-xs text-muted-foreground">
-                      {entry.speaker === "contact" ? "User" : "AI"} •{" "}
-                      {formatMessageTime(entry.occurred_at)}
+          ordered.map((entry, index) => {
+            const detail = timelineEntryDetail(entry)
+            return (
+              <div key={entry.id} className="flex flex-col gap-2">
+                {index > 0 && <Separator />}
+                <div className="flex items-start justify-between gap-4">
+                  <div className="flex flex-col gap-1">
+                    <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                      {formatTimelineKind(entry.kind)}
                     </span>
+                    <span className="text-sm font-medium">{entry.label}</span>
+                    {detail && (
+                      <span className="text-sm text-muted-foreground">
+                        {detail}
+                      </span>
+                    )}
                   </div>
-                ))}
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {formatMessageTime(entry.occurred_at)}
+                  </span>
+                </div>
               </div>
-            </div>
-          ))
+            )
+          })
         )}
       </div>
     </div>

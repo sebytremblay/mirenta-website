@@ -3,3 +3,156 @@
 
 This version has breaking changes — APIs, conventions, and file structure may all differ from your training data. Read the relevant guide in `node_modules/next/dist/docs/` before writing any code. Heed deprecation notices.
 <!-- END:nextjs-agent-rules -->
+
+# AI Agent Development Guide
+
+This document provides essential guidelines for AI agents working on the Mirenta frontend — the public marketing site and clinic dashboard, built on Next.js 16 + Supabase Auth + the Mirenta FastAPI backend.
+
+## Quick Commands
+
+```bash
+npm install         # install deps
+npm run dev         # dev server, Turbopack, port 3000
+npm run build       # production build (also runs the TypeScript check)
+npm run start       # serve a production build
+npm run lint        # eslint
+npx tsc --noEmit    # standalone typecheck, faster than a full build
+```
+
+There's no Makefile here — these are the only project commands; there is no separate `make check`-style aggregate target.
+
+## Project Structure
+
+```
+app/
+  page.tsx, about-us/, changelog/, privacy-policy/   # public marketing site
+  (auth-pages)/         # sign-in, sign-up, forgot-password
+  auth/callback/         # OAuth / email-link code exchange (the one Route Handler)
+  onboarding/             # name → company → website → ready
+  (dashboard)/            # contacts, contacts/[id], knowledge, knowledge/[id]
+components/
+  auth/, contacts/, knowledge/, landing/    # feature-grouped components
+  shared/                                     # app-sidebar, theme-provider
+  ui/                                          # shadcn/radix-ui primitives
+lib/
+  auth/actions.ts, contacts/actions.ts, knowledge/actions.ts   # Server Actions
+  api/{client,auth,org,organizations,profiles,contacts,knowledge}.ts  # Mirenta API
+  supabase/{client,server,proxy}.ts            # Supabase Auth clients
+  posthog-server.ts, utils.ts, reveal.tsx, changelog.ts
+docs/
+  *.md                     # architecture, database, auth, config, observability
+proxy.ts                   # Next.js 16's renamed middleware — session refresh + route gating
+typings/index.d.ts          # hand-maintained `models` namespace mirroring API shapes
+```
+
+## Project Overview
+
+This repo is the Next.js frontend for Mirenta, a veterinary patient-reactivation product. **Supabase Auth** owns identity/sessions. **Product data** (orgs, contacts, knowledge, timeline) is served by the Mirenta API (`MIRENTA_API_BASE_URL` + `MIRENTA_API_PREFIX`) with the caller's Supabase JWT as Bearer. Server Actions wrap those HTTP calls — do not add `app/api/*` routes for product mutations. The outreach agent lives in mirenta-backend. See `docs/architecture.md`.
+
+## Quick Reference: Critical Rules
+
+### Next.js version rules
+- Don't assume APIs from training data. Check `node_modules/next/dist/docs/` for this version's behavior before using an unfamiliar API.
+- Route protection lives in root `proxy.ts` (Next 16's renamed `middleware.ts`) — there is deliberately no `middleware.ts` file.
+
+### Data flow rules
+- **Auth** uses `lib/supabase/server.ts` (cookies + `getUser` / `getSession`).
+- **Product reads/writes** use `lib/api/*` with `requireAccessToken()` and `getPrimaryOrgId()` (`GET /organizations`). Never stash `org_id` in the JWT.
+- **Writes** happen via Server Actions in `lib/<feature>/actions.ts` that call the API — never via a new `app/api/*` route. This repo has exactly one Route Handler (`app/auth/callback/route.ts`).
+- No client-side data-fetching library (no SWR/React Query). Sync with `revalidatePath` or `router.refresh()`.
+
+### Authorization rules
+- **Never re-implement authorization in application code.** Trust the API + RLS. Resolve `org_id` only to build paths.
+- There is **no** Supabase service-role / admin client in this repo. Onboarding goes through `/profiles/me` and `/organizations`.
+
+### PostHog rules
+- Every server-side event follows the same shape: `getPostHogClient()` → `identify`/`capture` → `await posthog.shutdown()`.
+- Client-side PostHog is initialized in `instrumentation-client.ts`; don't call `posthog.init()` again elsewhere.
+
+### UI rules
+- Add new primitives via the shadcn CLI (`npx shadcn add <component>`), not hand-written.
+- Tailwind v4 is configured via CSS in `app/globals.css` — no `tailwind.config.*`.
+- Dark mode CSS exists but is forced off by `components/shared/theme-provider.tsx`.
+
+### Types rules
+- Row types live in the global `models` namespace in `typings/index.d.ts`, mirroring Mirenta API response shapes. Keep them in sync when the backend schema/API changes.
+
+## Code Style Conventions
+
+### TypeScript/React
+- Server Components by default; add `"use client"` only when needed.
+- Server Actions live one-per-feature under `lib/<feature>/actions.ts`.
+- File and directory naming is kebab-case.
+- Prefer the shared `models.*` types over re-declaring row shapes inline.
+
+### Error handling
+- Auth/onboarding Server Actions communicate failure via `encodedRedirect("error", path, message)`.
+- Contacts/knowledge actions return `{ error: string | null }` for dialogs. API failures surface via `ApiError` from `lib/api/client.ts`.
+
+## Authentication & Security
+
+- Supabase Auth is the only identity system — the Mirenta API does not issue user tokens.
+- `lib/auth/actions.ts` is the single entry point for sign-up, sign-in, forgot-password, and onboarding.
+- `proxy.ts` + `lib/supabase/proxy.ts` centralize auth/onboarding route gating.
+- Never put secrets in `NEXT_PUBLIC_*` vars. `MIRENTA_API_BASE_URL` / `MIRENTA_API_PREFIX` are server-only.
+
+## Observability
+
+- PostHog only (`posthog-js` / `posthog-node`). See `docs/observability.md` before adding events.
+
+## Configuration Management
+
+- Env vars: two Supabase public keys, `MIRENTA_API_BASE_URL` + `MIRENTA_API_PREFIX`, two PostHog — see `docs/configuration.md`.
+- Website and API **must** share the same Supabase project (JWT verification).
+
+## Key Dependencies
+
+- **Next.js 16** (App Router, Turbopack) / **React 19**
+- **Supabase** (`@supabase/ssr`, `@supabase/supabase-js`) — Auth only from this app
+- **Mirenta API** — product domain over HTTP
+- **shadcn** / **radix-ui** — UI primitives (`radix-nova` style)
+- **Tailwind CSS v4** — CSS-based config
+- **framer-motion** — landing-page reveal animations only
+- **posthog-js** / **posthog-node** — analytics
+- **react-markdown** / **remark-gfm** — privacy policy
+
+## 10 Commandments for This Project
+
+1. Reads belong in Server Components; writes belong in Server Actions — never add a new `app/api/*` route.
+2. Never re-implement authorization in application code; trust the API + RLS.
+3. Product data goes through `lib/api/*` with Bearer tokens — not direct PostgREST for contacts/knowledge/orgs/profiles.
+4. Every server-side PostHog capture follows `identify`/`capture` → `await shutdown()`.
+5. Add new UI primitives via `npx shadcn add`, not hand-written components.
+6. Keep `typings/index.d.ts` in sync with Mirenta API response shapes.
+7. `lib/auth/actions.ts` is the only auth module — don't create a parallel one.
+8. Check `node_modules/next/dist/docs/` before relying on a Next.js API you're unsure about.
+9. No client-side data-fetching library — sync the UI with `revalidatePath`/`router.refresh()`.
+10. Run `npm run build` (or at least `npx tsc --noEmit` and `npm run lint`) before considering a change done.
+
+## Common Pitfalls to Avoid
+
+- ❌ Adding an `app/api/*` route instead of a Server Action
+- ❌ Querying product tables via Supabase JS instead of the Mirenta API
+- ❌ Stashing `org_id` in JWT metadata as the source of truth
+- ❌ Forgetting `await posthog.shutdown()` after a server-side capture
+- ❌ Hand-rolling a UI primitive instead of using the shadcn CLI
+- ❌ Assuming `middleware.ts` is the right filename — it's `proxy.ts`
+- ❌ Recreating a second auth module alongside `lib/auth/actions.ts`
+- ❌ Pointing this app at a different Supabase project than the API
+
+## When Making Changes
+
+Before modifying code:
+1. Read the existing implementation first.
+2. Check `docs/architecture.md` and `docs/database.md` for existing patterns.
+3. Prefer Server Actions + `lib/api/*` over new abstractions.
+4. Keep `typings/index.d.ts` and docs in sync with API/auth-flow changes.
+5. Run `npm run lint` and `npm run build` before finishing.
+
+## References
+
+- Next.js docs for this version: `node_modules/next/dist/docs/`
+- [Supabase Documentation](https://supabase.com/docs)
+- [shadcn Documentation](https://ui.shadcn.com/docs)
+- [PostHog Documentation](https://posthog.com/docs)
+- This repo's docs: [Architecture](docs/architecture.md), [Database](docs/database.md), [Authentication](docs/authentication.md), [Configuration](docs/configuration.md), [Observability](docs/observability.md)

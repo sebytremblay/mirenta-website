@@ -1,8 +1,10 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { redirect } from "next/navigation"
-import { createClient } from "@/lib/supabase/server"
+import { requireAccessToken } from "@/lib/api/auth"
+import { ApiError } from "@/lib/api/client"
+import { createContact } from "@/lib/api/contacts"
+import { getPrimaryOrgId } from "@/lib/api/org"
 
 export async function createContactAction(formData: FormData) {
   const name = formData.get("name")?.toString().trim()
@@ -10,31 +12,24 @@ export async function createContactAction(formData: FormData) {
 
   if (!name) return { error: "Name is required." }
 
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) redirect("/sign-in")
+  const { accessToken } = await requireAccessToken()
 
-  const { data: membership } = await supabase
-    .from("organization_members")
-    .select("org_id")
-    .eq("user_id", user.id)
-    .single()
+  try {
+    const orgId = await getPrimaryOrgId(accessToken)
+    if (!orgId) return { error: "No organization found." }
 
-  if (!membership) return { error: "No organization found." }
+    const [first_name, ...rest] = name.split(" ")
+    const last_name = rest.join(" ") || null
 
-  const [first_name, ...rest] = name.split(" ")
-  const last_name = rest.join(" ") || null
-
-  const { error } = await supabase.from("contacts").insert({
-    org_id: membership.org_id,
-    first_name,
-    last_name,
-    phone: phone || null,
-  })
-
-  if (error) return { error: error.message }
+    await createContact(accessToken, orgId, {
+      first_name,
+      last_name,
+      phone: phone || null,
+    })
+  } catch (error) {
+    const message = error instanceof ApiError ? error.message : "Failed to create contact."
+    return { error: message }
+  }
 
   revalidatePath("/contacts")
   return { error: null }
@@ -48,36 +43,31 @@ interface CsvContactRow {
 }
 
 export async function createContactsFromCsvAction(rows: CsvContactRow[]) {
-  const supabase = await createClient()
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) redirect("/sign-in")
+  const { accessToken } = await requireAccessToken()
 
-  const { data: membership } = await supabase
-    .from("organization_members")
-    .select("org_id")
-    .eq("user_id", user.id)
-    .single()
+  try {
+    const orgId = await getPrimaryOrgId(accessToken)
+    if (!orgId) return { error: "No organization found.", count: 0 }
 
-  if (!membership) return { error: "No organization found.", count: 0 }
+    const contacts = rows
+      .filter((row) => row.first_name?.trim())
+      .map((row) => ({
+        first_name: row.first_name!.trim(),
+        last_name: row.last_name?.trim() || null,
+        phone: row.phone?.trim() || null,
+        email: row.email?.trim() || null,
+      }))
 
-  const contacts = rows
-    .filter((row) => row.first_name?.trim())
-    .map((row) => ({
-      org_id: membership.org_id,
-      first_name: row.first_name!.trim(),
-      last_name: row.last_name?.trim() || null,
-      phone: row.phone?.trim() || null,
-      email: row.email?.trim() || null,
-    }))
+    if (!contacts.length) return { error: "No valid contacts found in file.", count: 0 }
 
-  if (!contacts.length) return { error: "No valid contacts found in file.", count: 0 }
+    for (const contact of contacts) {
+      await createContact(accessToken, orgId, contact)
+    }
 
-  const { error } = await supabase.from("contacts").insert(contacts)
-
-  if (error) return { error: error.message, count: 0 }
-
-  revalidatePath("/contacts")
-  return { error: null, count: contacts.length }
+    revalidatePath("/contacts")
+    return { error: null, count: contacts.length }
+  } catch (error) {
+    const message = error instanceof ApiError ? error.message : "Failed to import contacts."
+    return { error: message, count: 0 }
+  }
 }

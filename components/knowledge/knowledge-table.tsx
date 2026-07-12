@@ -28,7 +28,7 @@ export function KnowledgeTable({
           <TableRow key={entry.id} className="cursor-pointer">
             <TableCell className="font-medium">
               <Link href={`/knowledge/${entry.id}`} className="block">
-                {entry.name}
+                {entry.title}
               </Link>
             </TableCell>
             <TableCell className="max-w-md truncate text-muted-foreground">

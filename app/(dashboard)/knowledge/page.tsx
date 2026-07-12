@@ -11,22 +11,19 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/shared/app-sidebar";
-import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { NewArticleDialog } from "@/components/knowledge/new-article-dialog";
 import { KnowledgeTable } from "@/components/knowledge/knowledge-table";
+import { requireAccessToken } from "@/lib/api/auth";
+import { listKnowledge } from "@/lib/api/knowledge";
+import { getPrimaryOrgId } from "@/lib/api/org";
 
 export default async function KnowledgePage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/sign-in");
+  const { accessToken } = await requireAccessToken();
+  const orgId = await getPrimaryOrgId(accessToken);
+  if (!orgId) redirect("/onboarding/name");
 
-  const { data: entries } = await supabase
-    .from("knowledge")
-    .select("*")
-    .order("updated_at", { ascending: false });
+  const entries = await listKnowledge(accessToken, orgId);
 
   return (
     <SidebarProvider>

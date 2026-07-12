@@ -1,4 +1,5 @@
 import { formatDate } from "@/lib/utils"
+import { formatContactStatus } from "@/lib/contacts/status"
 
 export function ContactDetailsCard({ contact }: { contact: models.IContact }) {
   return (
@@ -14,30 +15,14 @@ export function ContactDetailsCard({ contact }: { contact: models.IContact }) {
           <span className="text-sm font-medium">{contact.phone ?? "—"}</span>
         </div>
         <div className="flex items-center justify-between py-3">
-          <span className="text-sm text-muted-foreground">First Seen At</span>
-          <span className="text-sm font-medium">
-            {formatDate(contact.first_seen_at)}
-          </span>
-        </div>
-        <div className="flex items-center justify-between py-3">
-          <span className="text-sm text-muted-foreground">Last Seen At</span>
-          <span className="text-sm font-medium">
-            {formatDate(contact.last_seen_at)}
-          </span>
-        </div>
-        {contact.opted_out_at && (
-          <div className="flex items-center justify-between py-3">
-            <span className="text-sm text-muted-foreground">Opted Out</span>
-            <span className="text-sm font-medium">
-              {formatDate(contact.opted_out_at)}
-            </span>
-          </div>
-        )}
-        <div className="flex items-center justify-between py-3">
           <span className="text-sm text-muted-foreground">Status</span>
           <span className="text-sm font-medium">
-            {contact.opted_out_at ? "Opted out" : "Active"}
+            {formatContactStatus(contact.status)}
           </span>
+        </div>
+        <div className="flex items-center justify-between py-3">
+          <span className="text-sm text-muted-foreground">Timezone</span>
+          <span className="text-sm font-medium">{contact.timezone}</span>
         </div>
         <div className="flex items-center justify-between py-3">
           <span className="text-sm text-muted-foreground">Added</span>

@@ -33,7 +33,7 @@ export function EditKnowledgeForm({ entry }: { entry: models.IKnowledge }) {
     <form action={handleSubmit} className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
         <Label htmlFor="name">Name</Label>
-        <Input id="name" name="name" defaultValue={entry.name} required />
+        <Input id="name" name="name" defaultValue={entry.title} required />
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="content">Content</Label>

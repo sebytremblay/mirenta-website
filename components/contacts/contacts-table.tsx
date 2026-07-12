@@ -7,8 +7,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { formatDate } from "@/lib/utils"
 import { getContactDisplayName } from "@/lib/contacts/format"
+import { formatContactStatus } from "@/lib/contacts/status"
 
 export function ContactsTable({
   contacts,
@@ -21,8 +21,7 @@ export function ContactsTable({
         <TableRow>
           <TableHead>Name</TableHead>
           <TableHead>Phone</TableHead>
-          <TableHead>First Seen</TableHead>
-          <TableHead>Last Seen</TableHead>
+          <TableHead>Status</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -43,12 +42,7 @@ export function ContactsTable({
               </TableCell>
               <TableCell>
                 <Link href={`/contacts/${contact.id}`} className="block">
-                  {formatDate(contact.first_seen_at)}
-                </Link>
-              </TableCell>
-              <TableCell>
-                <Link href={`/contacts/${contact.id}`} className="block">
-                  {formatDate(contact.last_seen_at)}
+                  {formatContactStatus(contact.status)}
                 </Link>
               </TableCell>
             </TableRow>

@@ -1,23 +1,19 @@
 import { completeOnboardingAction } from "@/lib/auth/actions";
 import { SubmitButton } from "@/components/auth/submit-button";
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { requireAccessToken } from "@/lib/api/auth";
+import { getMyProfile } from "@/lib/api/profiles";
 import Image from "next/image";
 
 export default async function ReadyPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const { accessToken } = await requireAccessToken();
 
-  const admin = createAdminClient();
-  const { data: profile } = await admin
-    .from("profiles")
-    .select("full_name")
-    .eq("id", user!.id)
-    .single();
-
-  const name = profile?.full_name ?? "";
+  let name = "";
+  try {
+    const profile = await getMyProfile(accessToken);
+    name = profile.full_name ?? "";
+  } catch {
+    name = "";
+  }
 
   return (
     <form

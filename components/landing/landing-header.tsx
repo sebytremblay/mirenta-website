@@ -43,21 +43,15 @@ const LandingHeader: React.FC = () => {
       </nav>
 
       <div className="flex items-center space-x-3">
-        {/* <Button variant="ghost" asChild>
+        <Button variant="ghost" asChild>
           <a href="/sign-in">Sign In</a>
-          
-        </Button> */}
+        </Button>
+
         <Button asChild>
-          <a
-            href="https://tally.so/r/WOjVDa"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Book a Demo
-          </a>
+          <a href="/sign-up">Sign Up</a>
         </Button>
       </div>
-    </header>
+    </header >
   );
 };
 

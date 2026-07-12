@@ -16,22 +16,34 @@ export function formatMessageTime(value: string) {
   return date.toLocaleDateString("en-US", { month: "short", day: "numeric" })
 }
 
-export type TimelineBlock = {
-  channel: models.ConversationChannel
-  entries: models.IConversationTimelineEntry[]
+export function formatTimelineKind(kind: models.TimelineEntryKind): string {
+  switch (kind) {
+    case "signal":
+      return "Signal"
+    case "task":
+      return "Task"
+    case "interaction":
+      return "Interaction"
+    default:
+      return kind
+  }
 }
 
-export function groupTimelineByChannel(
-  entries: models.IConversationTimelineEntry[]
-): TimelineBlock[] {
-  const blocks: TimelineBlock[] = []
-  for (const entry of entries) {
-    const last = blocks[blocks.length - 1]
-    if (last && last.channel === entry.channel) {
-      last.entries.push(entry)
-    } else {
-      blocks.push({ channel: entry.channel, entries: [entry] })
-    }
+export function timelineEntryDetail(entry: models.ITimelineEntry): string | null {
+  const data = entry.data
+  if (!data || typeof data !== "object") return null
+
+  if (typeof data.summary === "string" && data.summary.trim()) {
+    return data.summary
   }
-  return blocks
+  if (typeof data.channel === "string" && data.channel.trim()) {
+    return `Channel: ${data.channel}`
+  }
+  if (typeof data.type === "string" && data.type.trim()) {
+    return data.type
+  }
+  if (typeof data.outcome === "string" && data.outcome.trim()) {
+    return `Outcome: ${data.outcome}`
+  }
+  return null
 }

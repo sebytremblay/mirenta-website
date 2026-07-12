@@ -1,37 +1,85 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Mirenta Website
 
-## Getting Started
+The public marketing site and clinic dashboard for Mirenta — a veterinary patient-reactivation platform. Clinics import their overdue-patient recall list; an outreach agent (in mirenta-backend) texts and calls those patients until an appointment is booked and kept. This repo is the Next.js frontend: marketing site plus the authenticated dashboard.
 
-First, run the development server:
+Built with **Next.js 16** (App Router, Turbopack), **Supabase Auth**, and the **Mirenta FastAPI** product API.
+
+> **Note:** This codebase runs Next.js 16, which has breaking changes from earlier versions (e.g. `middleware.ts` is renamed `proxy.ts`). See [AGENTS.md](AGENTS.md) before assuming APIs from your training data still apply.
+
+---
+
+## What's included
+
+- **Public marketing site** — landing page, About Us, changelog, privacy policy
+- **Clinic dashboard** — Contacts (recall list, CSV import, per-contact activity timeline) and Knowledge (clinic facts for the outreach agent)
+- **Supabase Auth**, SSR cookie-based sessions, with route gating in `proxy.ts`
+- **Mirenta API** for orgs, contacts, knowledge, and timeline (`MIRENTA_API_BASE_URL` + `MIRENTA_API_PREFIX`)
+- **Server Actions** wrapping API calls for every product mutation (`lib/*/actions.ts`)
+- **PostHog** analytics (client + server)
+
+## Quickstart
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+git clone <repo-url> mirenta-website && cd mirenta-website
+cp .env.example .env       # fill in Supabase Auth, Mirenta API base/prefix, PostHog
+npm install
+npm run dev                # starts the app on port 3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+> See [docs/getting-started.md](docs/getting-started.md) for full setup. The website and API must share the same Supabase project.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Documentation
 
-## Learn More
+| Guide | What it covers |
+| --- | --- |
+| [Getting Started](docs/getting-started.md) | Prerequisites, env, first run |
+| [Architecture](docs/architecture.md) | Auth + API data flow, route map |
+| [Configuration](docs/configuration.md) | Environment variables, `next.config.ts`, shadcn |
+| [Authentication](docs/authentication.md) | Supabase Auth, onboarding, Bearer API calls |
+| [Database](docs/database.md) | API-facing domains (profiles, orgs, contacts, knowledge, timeline) |
+| [Observability](docs/observability.md) | PostHog event taxonomy |
 
-To learn more about Next.js, take a look at the following resources:
+## Project structure
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```
+app/
+  page.tsx, about-us/, changelog/, privacy-policy/   # public marketing site
+  (auth-pages)/        # sign-in, sign-up, forgot-password
+  auth/callback/        # OAuth / email-link code exchange (Route Handler)
+  onboarding/            # name → company → website → ready
+  (dashboard)/           # contacts, contacts/[id], knowledge, knowledge/[id]
+components/
+  auth/, contacts/, knowledge/, landing/
+  shared/, ui/
+lib/
+  auth|contacts|knowledge/actions.ts   # Server Actions
+  api/                                 # Mirenta API client
+  supabase/{client,server,proxy}.ts    # Auth only
+proxy.ts
+typings/index.d.ts
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## FAQ
 
-## Deploy on Vercel
+**What is this?**
+The Next.js frontend for Mirenta. Auth is Supabase; product data is the Mirenta API.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+**Is the outreach agent in this repo?**
+No — see mirenta-backend. The dashboard reads activity via the contact timeline endpoint.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
-# mirenta-website
+**Which environment variables do I need?**
+Supabase URL + publishable key, `MIRENTA_API_BASE_URL` + `MIRENTA_API_PREFIX`, and two PostHog vars. See [docs/configuration.md](docs/configuration.md).
+
+**Where's `middleware.ts`?**
+There isn't one — Next.js 16 uses `proxy.ts`.
+
+**How do I add a new dashboard mutation?**
+Add a Server Action in `lib/<feature>/actions.ts` that calls `lib/api/*`, then `revalidatePath`.
+
+**Stuck in a redirect loop between `/sign-in` and `/onboarding/*`?**
+Usually `profiles.onboarding_completed` and `user_metadata.onboarding_completed` are out of sync. See [docs/authentication.md](docs/authentication.md).
+
+**401s from the Mirenta API?**
+Confirm shared Supabase project with the API, and that `MIRENTA_API_PREFIX` matches the deployed API (`/api` on Render today).

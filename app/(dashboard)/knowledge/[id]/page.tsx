@@ -13,30 +13,40 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/shared/app-sidebar";
-import { createClient } from "@/lib/supabase/server";
 import { redirect, notFound } from "next/navigation";
 import { EditKnowledgeForm } from "@/components/knowledge/edit-knowledge-form";
 import { formatDate } from "@/lib/utils";
+import { requireAccessToken } from "@/lib/api/auth";
+import { getKnowledge } from "@/lib/api/knowledge";
+import { getPrimaryOrgId } from "@/lib/api/org";
+import { ApiError } from "@/lib/api/client";
 
 export default async function KnowledgeEntryPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/sign-in");
+  const { accessToken } = await requireAccessToken();
+  const orgId = await getPrimaryOrgId(accessToken);
+  if (!orgId) redirect("/onboarding/name");
 
   const { id } = await params;
-  const { data: entry } = await supabase
-    .from("knowledge")
-    .select("*")
-    .eq("id", id)
-    .single<models.IKnowledge>();
 
-  if (!entry) notFound();
+  let entry: models.IKnowledge;
+  try {
+    entry = await getKnowledge(accessToken, orgId, id);
+  } catch (error) {
+    if (
+      error instanceof ApiError &&
+      (error.status === 404 || error.message.includes("not found"))
+    ) {
+      notFound();
+    }
+    if (error instanceof Error && error.message.includes("not found")) {
+      notFound();
+    }
+    throw error;
+  }
 
   return (
     <SidebarProvider>
@@ -56,7 +66,7 @@ export default async function KnowledgeEntryPage({
                 </BreadcrumbItem>
                 <BreadcrumbSeparator className="hidden md:block" />
                 <BreadcrumbItem>
-                  <BreadcrumbPage>{entry.name}</BreadcrumbPage>
+                  <BreadcrumbPage>{entry.title}</BreadcrumbPage>
                 </BreadcrumbItem>
               </BreadcrumbList>
             </Breadcrumb>

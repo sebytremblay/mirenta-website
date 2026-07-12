@@ -11,22 +11,19 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/shared/app-sidebar";
-import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import { NewContactDialog } from "@/components/contacts/new-contact-dialog";
 import { ContactsTable } from "@/components/contacts/contacts-table";
+import { requireAccessToken } from "@/lib/api/auth";
+import { listContacts } from "@/lib/api/contacts";
+import { getPrimaryOrgId } from "@/lib/api/org";
 
 export default async function ContactsPage() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/sign-in");
+  const { accessToken } = await requireAccessToken();
+  const orgId = await getPrimaryOrgId(accessToken);
+  if (!orgId) redirect("/onboarding/name");
 
-  const { data: contacts } = await supabase
-    .from("contacts")
-    .select("*")
-    .order("created_at", { ascending: false });
+  const contacts = await listContacts(accessToken, orgId);
 
   return (
     <SidebarProvider>

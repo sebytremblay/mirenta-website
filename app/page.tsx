@@ -17,8 +17,8 @@ export default function Home() {
         subtitle={
           "Autonomous AI agents that text and call every overdue patient until the appointment is booked and kept, so your clinic doesn't have to. Flat fee per kept appointment, nothing more."
         }
-        buttonTitle="Book a Demo"
-        href="https://tally.so/r/WOjVDa"
+        buttonTitle="Get Started"
+        href="/sign-up"
       />
     </>
   );

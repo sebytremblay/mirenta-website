@@ -13,51 +13,39 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/shared/app-sidebar";
-import { createClient } from "@/lib/supabase/server";
 import { redirect, notFound } from "next/navigation";
 import { getContactDisplayName } from "@/lib/contacts/format";
 import { ContactHeader } from "@/components/contacts/contact-header";
 import { ContactDetailsCard } from "@/components/contacts/contact-details-card";
 import { ContactTimeline } from "@/components/contacts/contact-timeline";
+import { requireAccessToken } from "@/lib/api/auth";
+import { getContact, getContactTimeline } from "@/lib/api/contacts";
+import { getPrimaryOrgId } from "@/lib/api/org";
+import { ApiError } from "@/lib/api/client";
 
 export default async function ContactPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/sign-in");
+  const { accessToken } = await requireAccessToken();
+  const orgId = await getPrimaryOrgId(accessToken);
+  if (!orgId) redirect("/onboarding/name");
 
   const { id } = await params;
-  const { data: contact } = await supabase
-    .from("contacts")
-    .select("*")
-    .eq("id", id)
-    .single<models.IContact>();
 
-  if (!contact) notFound();
+  let contact: models.IContact;
+  let timeline: models.ITimelineEntry[] = [];
+
+  try {
+    contact = await getContact(accessToken, orgId, id);
+    timeline = await getContactTimeline(accessToken, orgId, id);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) notFound();
+    throw error;
+  }
 
   const name = getContactDisplayName(contact);
-
-  const { data: conversations } = await supabase
-    .from("conversations")
-    .select("id")
-    .eq("contact_id", id);
-
-  const conversationIds = (conversations ?? []).map((c) => c.id);
-
-  let timeline: models.IConversationTimelineEntry[] = [];
-  if (conversationIds.length > 0) {
-    const { data } = await supabase
-      .from("conversation_timeline")
-      .select("*")
-      .in("conversation_id", conversationIds)
-      .order("occurred_at", { ascending: true });
-    timeline = data ?? [];
-  }
 
   return (
     <SidebarProvider>
