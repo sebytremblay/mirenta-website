@@ -5,7 +5,7 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Mirenta",
   description:
-    "Mirenta runs autonomous AI agents that reactivate overdue veterinary patients over text and phone — on a pay-per-kept-appointment model. If we don't fill chairs, we don't get paid.",
+    "Mirenta builds AI agents that stay with your customers from first hello to final yes — answering questions, sending reminders, and closing the loop until the job is actually done.",
 };
 
 export default function Home() {
@@ -13,9 +13,9 @@ export default function Home() {
     <>
       <LandingHeader />
       <LandingHero
-        title={"AI Agents That Bring Overdue Patients Back to the Vet"}
+        title={"Care that doesn't stop after one message."}
         subtitle={
-          "Autonomous AI agents that text and call every overdue patient until the appointment is booked and kept, so your clinic doesn't have to. Flat fee per kept appointment, nothing more."
+          "Agents that stay with your customers from first hello to final yes (answering questions, sending reminders, closing the loop) so nothing falls through the cracks."
         }
         buttonTitle="Get Started"
         href="/sign-up"
