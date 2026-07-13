@@ -1,16 +1,9 @@
 "use client"
 
-import { useState } from "react"
 import { BookOpen, Contact, Settings } from "lucide-react"
 import Image from "next/image"
 import Link from "next/link"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
+import { usePathname } from "next/navigation"
 import {
   Sidebar,
   SidebarContent,
@@ -24,67 +17,49 @@ import {
 } from "@/components/ui/sidebar"
 
 export function AppSidebar() {
-  const [settingsOpen, setSettingsOpen] = useState(false)
+  const pathname = usePathname()
 
   return (
-    <>
-      <Sidebar>
-        <SidebarHeader className="p-4">
-          <div className="flex items-center gap-3">
-            <Image src="/svgs/logo.svg" alt="Mirenta Logo" width={32} height={32} className="rounded-lg" />
-            <span className="text-base font-semibold">Mirenta</span>
-          </div>
-        </SidebarHeader>
-        <SidebarContent>
-          <SidebarGroup>
-            <SidebarGroupLabel>Menu</SidebarGroupLabel>
-            <SidebarGroupContent>
-              <SidebarMenu>
-                <SidebarMenuItem>
-                  <SidebarMenuButton asChild>
-                    <Link href="/contacts">
-                      <Contact />
-                      <span>Contacts</span>
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-                <SidebarMenuItem>
-                  <SidebarMenuButton asChild>
-                    <Link href="/knowledge">
-                      <BookOpen />
-                      <span>Knowledge</span>
-                    </Link>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-                <SidebarMenuItem>
-                  <SidebarMenuButton onClick={() => setSettingsOpen(true)}>
+    <Sidebar>
+      <SidebarHeader className="p-4">
+        <div className="flex items-center gap-3">
+          <Image src="/svgs/logo.svg" alt="Mirenta Logo" width={32} height={32} className="rounded-lg" />
+          <span className="text-base font-semibold">Mirenta</span>
+        </div>
+      </SidebarHeader>
+      <SidebarContent>
+        <SidebarGroup>
+          <SidebarGroupLabel>Menu</SidebarGroupLabel>
+          <SidebarGroupContent>
+            <SidebarMenu>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={pathname.startsWith("/contacts")}>
+                  <Link href="/contacts">
+                    <Contact />
+                    <span>Contacts</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={pathname.startsWith("/knowledge")}>
+                  <Link href="/knowledge">
+                    <BookOpen />
+                    <span>Knowledge</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={pathname.startsWith("/settings")}>
+                  <Link href="/settings">
                     <Settings />
                     <span>Settings</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              </SidebarMenu>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        </SidebarContent>
-      </Sidebar>
-
-      <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Settings</DialogTitle>
-            <DialogDescription>Account and application settings</DialogDescription>
-          </DialogHeader>
-          <div className="text-sm text-foreground">
-            <p>
-              If you need help editing, deleting, adding a new member, or just general support with the product, please email us at{" "}
-              <a href="mailto:alexander@mirenta.ai" className="underline hover:text-primary">
-                alexander@mirenta.ai
-              </a>{" "}
-              and we will get back to you as soon as possible.
-            </p>
-          </div>
-        </DialogContent>
-      </Dialog>
-    </>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+      </SidebarContent>
+    </Sidebar>
   )
 }
