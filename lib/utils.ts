@@ -22,3 +22,18 @@ export function formatDate(value: string | null) {
     year: "numeric",
   })
 }
+
+/** Formats E.164 (or digit) phones for display, e.g. +1 (415) 555-0142. */
+export function formatPhone(value: string | null | undefined): string {
+  if (!value) return "—"
+
+  const digits = value.replace(/\D/g, "")
+  if (digits.length === 11 && digits.startsWith("1")) {
+    return `+1 (${digits.slice(1, 4)}) ${digits.slice(4, 7)}-${digits.slice(7)}`
+  }
+  if (digits.length === 10) {
+    return `+1 (${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`
+  }
+
+  return value
+}
