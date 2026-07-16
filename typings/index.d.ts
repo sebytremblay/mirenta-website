@@ -16,6 +16,14 @@ declare namespace models {
 
   type Channel = "sms" | "email" | "voice" | "webhook" | "portal";
 
+  type MessageRole = "ai" | "human";
+
+  /** A single turn in a transcript or messaging thread. */
+  interface IMessage {
+    role: MessageRole;
+    content: string;
+  }
+
   // ── Database / API row types ──────────────────────────────────
 
   // 0002_profiles

@@ -1,8 +1,10 @@
 import { Separator } from "@/components/ui/separator"
+import { Message, MessageThread } from "@/components/shared/message"
 import {
   formatMessageTime,
   formatTimelineKind,
   timelineEntryDetail,
+  timelineEntryTranscript,
 } from "@/lib/contacts/timeline"
 
 export function ContactTimeline({
@@ -23,12 +25,15 @@ export function ContactTimeline({
           <p className="text-sm text-muted-foreground">No activity yet.</p>
         ) : (
           ordered.map((entry, index) => {
-            const detail = timelineEntryDetail(entry)
+            const transcript = timelineEntryTranscript(entry)
+            const detail =
+              transcript.length === 0 ? timelineEntryDetail(entry) : null
+
             return (
               <div key={entry.id} className="flex flex-col gap-2">
                 {index > 0 && <Separator />}
                 <div className="flex items-start justify-between gap-4">
-                  <div className="flex flex-col gap-1">
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
                       {formatTimelineKind(entry.kind)}
                     </span>
@@ -43,6 +48,18 @@ export function ContactTimeline({
                     {formatMessageTime(entry.occurred_at)}
                   </span>
                 </div>
+                {transcript.length > 0 && (
+                  <MessageThread className="mt-1">
+                    {transcript.map((message, messageIndex) => (
+                      <Message
+                        key={`${entry.id}-${messageIndex}`}
+                        role={message.role}
+                      >
+                        {message.content}
+                      </Message>
+                    ))}
+                  </MessageThread>
+                )}
               </div>
             )
           })
