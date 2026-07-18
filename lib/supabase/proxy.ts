@@ -38,7 +38,7 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith("/contacts") ||
     pathname.startsWith("/knowledge") ||
     pathname.startsWith("/settings")
-  const isPublic = pathname === "/" || pathname.startsWith("/auth") || pathname.startsWith("/privacy-policy") || pathname.startsWith("/about-us") || pathname.startsWith("/changelog")
+  const isPublic = pathname === "/" || pathname.startsWith("/auth") || pathname.startsWith("/privacy-policy") || pathname.startsWith("/terms-and-conditions") || pathname.startsWith("/about-us") || pathname.startsWith("/changelog")
 
   // Not signed in — protect onboarding and dashboard routes
   if (!user) {

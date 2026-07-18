@@ -4,6 +4,7 @@ import { Button } from "../ui/button";
 
 const navLinks = [
   { label: "Privacy Policy", href: "/privacy-policy" },
+  { label: "Terms", href: "/terms-and-conditions" },
   {
     label: "Support",
     href: "mailto:alexander@mirenta.ai?subject=Mirenta%20Support&body=Hi%2C%0A%0AI%20need%20help%20with%3A%0A",
