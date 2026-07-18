@@ -23,8 +23,11 @@ import { AppSidebar } from "@/components/shared/app-sidebar";
 import { requireAccessToken } from "@/lib/api/auth";
 import { listOrganizations } from "@/lib/api/organizations";
 import { getMyProfile } from "@/lib/api/profiles";
+import { getGoogleStatus } from "@/lib/api/integrations";
+import { connectGoogleAction } from "@/lib/integrations/actions";
 import { formatPhone } from "@/lib/utils";
 import { redirect } from "next/navigation";
+import { SubmitButton } from "@/components/auth/submit-button";
 
 function SettingsRow({
   label,
@@ -41,14 +44,26 @@ function SettingsRow({
   );
 }
 
-export default async function SettingsPage() {
+export default async function SettingsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ google?: string }>;
+}) {
   const { accessToken } = await requireAccessToken();
-  const [orgs, profile] = await Promise.all([
+  const [orgs, profile, params] = await Promise.all([
     listOrganizations(accessToken),
     getMyProfile(accessToken),
+    searchParams,
   ]);
   const org = orgs[0];
   if (!org) redirect("/onboarding/name");
+
+  let googleConnection: models.IGoogleConnection | null = null;
+  try {
+    googleConnection = await getGoogleStatus(accessToken, org.id);
+  } catch {
+    googleConnection = null;
+  }
 
   return (
     <SidebarProvider>
@@ -101,6 +116,46 @@ export default async function SettingsPage() {
                   value={org.website_url ?? "—"}
                 />
                 <SettingsRow label="Timezone" value={org.timezone} />
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Integrations</CardTitle>
+                <CardDescription>
+                  Connect external accounts to enhance your agent capabilities.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="pt-0">
+                {params.google === "connected" && (
+                  <p className="mb-4 text-sm text-green-600">
+                    Google account connected successfully.
+                  </p>
+                )}
+                {params.google === "error" && (
+                  <p className="mb-4 text-sm text-red-600">
+                    Failed to connect Google account. Please try again.
+                  </p>
+                )}
+                {googleConnection?.connected ? (
+                  <div className="flex items-center justify-between gap-4 py-3">
+                    <span className="text-sm text-muted-foreground">
+                      Google Calendar
+                    </span>
+                    <span className="text-sm font-medium text-right">
+                      {googleConnection.google_email}
+                    </span>
+                  </div>
+                ) : (
+                  <form action={connectGoogleAction}>
+                    <SubmitButton
+                      pendingText="Connecting..."
+                      className="w-full rounded-md bg-foreground py-2 text-sm font-medium text-background hover:bg-foreground/90"
+                    >
+                      Connect Google Account
+                    </SubmitButton>
+                  </form>
+                )}
               </CardContent>
             </Card>
 

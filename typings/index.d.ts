@@ -236,4 +236,13 @@ declare namespace models {
     label: string;
     data: Record<string, unknown>;
   }
+
+  // ── Integrations ──────────────────────────────────────────────
+  // Migrated from backend schema (0021_google_credentials)
+
+  /** Google Calendar OAuth connection status for an organization. */
+  interface IGoogleConnection {
+    connected: boolean;
+    google_email: string | null;
+  }
 }
