@@ -1,0 +1,8 @@
+# lib/contacts/
+
+Two unrelated concerns live side by side here — Server Actions vs. presentation helpers. Components import `format.ts`/`status.ts`/`timeline.ts` directly; `actions.ts` never calls into them.
+
+- **`actions.ts`** — Server Actions only (`"use server"`). `createContactAction` (single form submit, splits a free-text `name` field into `first_name`/rest-as-`last_name`) and `createContactsFromCsvAction` (bulk import — loops and calls `createContact` once per row; no batch-create endpoint on the backend, so a large CSV means N sequential POSTs). Both follow the `ApiError` → `{ error: string | null }` return shape for dialogs, not `encodedRedirect` (that pattern is `lib/auth` only, since these run from dialogs/forms that stay on the page).
+- **`format.ts`** — just `getContactDisplayName()` (joins first/last name, falls back to `"Unnamed contact"`).
+- **`status.ts`** — `formatContactStatus()` (label for `ContactStatus`) and `isContactOptedOut()` (`status === "dnc"`) — the one place that knows "dnc" means opted out.
+- **`timeline.ts`** — the heavyweight file. Beyond simple label formatters (`formatMessageTime`, `formatTimelineKind`, `timelineEntryDetail`), it contains transcript parsing: `extractTranscriptContent()` normalizes message content that may arrive as a plain string, a JSON-encoded string, an array of provider-style content blocks (`{type: "text", text}`), or — as a fallback — a Python-repr-looking string (regex-extracts `'text': '...'` pairs) for legacy voice transcripts. `parseTranscript()`/`timelineEntryTranscript()` build on that to turn a timeline entry's raw `data.transcript` into `models.IMessage[]`. If a new transcript source shows up with a different shape, extend `extractTranscriptContent`, not the callers.
