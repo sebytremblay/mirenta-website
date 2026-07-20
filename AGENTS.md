@@ -6,7 +6,7 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 # AI Agent Development Guide
 
-This document provides essential guidelines for AI agents working on the Mirenta frontend — the public marketing site and clinic dashboard, built on Next.js 16 + Supabase Auth + the Mirenta FastAPI backend.
+This document provides essential guidelines for AI agents working on the Mirenta frontend — the public marketing site and org dashboard, built on Next.js 16 + Supabase Auth + the Mirenta FastAPI backend.
 
 ## Quick Commands
 
@@ -47,7 +47,7 @@ typings/index.d.ts          # hand-maintained `models` namespace mirroring API s
 
 ## Project Overview
 
-This repo is the Next.js frontend for Mirenta, a veterinary patient-reactivation product. **Supabase Auth** owns identity/sessions. **Product data** (orgs, contacts, knowledge, timeline) is served by the Mirenta API (`MIRENTA_API_BASE_URL` + `MIRENTA_API_PREFIX`) with the caller's Supabase JWT as Bearer. Server Actions wrap those HTTP calls — do not add `app/api/*` routes for product mutations. The outreach agent lives in mirenta-backend. See `docs/architecture.md`.
+This repo is the Next.js frontend for Mirenta, a platform for long-running agents that pursue an org-defined outcome over days to weeks (property management is the current beachhead — renter-showing scheduling — but the product is vertical-agnostic). **Supabase Auth** owns identity/sessions. **Product data** (orgs, contacts, knowledge, timeline) is served by the Mirenta API (`MIRENTA_API_BASE_URL` + `MIRENTA_API_PREFIX`) with the caller's Supabase JWT as Bearer. Server Actions wrap those HTTP calls — do not add `app/api/*` routes for product mutations. The outreach agent lives in mirenta-backend. See `docs/architecture.md`.
 
 ## Quick Reference: Critical Rules
 
