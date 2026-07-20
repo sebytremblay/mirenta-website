@@ -12,7 +12,7 @@ export const metadata: Metadata = {
     template: "%s · Mirenta",
   },
   description:
-    "Mirenta runs autonomous AI agents that reactivate overdue veterinary patients over text and phone, on a pay-per-kept-appointment model.",
+    "Mirenta runs long-running AI agents that pursue an outcome you define over text and phone, staying with each contact until the job is done.",
   openGraph: {
     siteName: "Mirenta",
     images: [{ url: "/cover.png", width: 916, height: 480 }],

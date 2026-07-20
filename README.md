@@ -1,6 +1,6 @@
 # Mirenta Website
 
-The public marketing site and clinic dashboard for Mirenta — a veterinary patient-reactivation platform. Clinics import their overdue-patient recall list; an outreach agent (in mirenta-backend) texts and calls those patients until an appointment is booked and kept. This repo is the Next.js frontend: marketing site plus the authenticated dashboard.
+The public marketing site and org dashboard for Mirenta — a platform for long-running agents. An organization defines an outcome, and an agent (in mirenta-backend) texts and calls a contact over days to weeks until that outcome is reached. Property managers are the current beachhead: an agent answers a phone number renters call, checks availability, schedules a showing, and follows up. This repo is the Next.js frontend: marketing site plus the authenticated dashboard.
 
 Built with **Next.js 16** (App Router, Turbopack), **Supabase Auth**, and the **Mirenta FastAPI** product API.
 
@@ -11,7 +11,7 @@ Built with **Next.js 16** (App Router, Turbopack), **Supabase Auth**, and the **
 ## What's included
 
 - **Public marketing site** — landing page, About Us, changelog, privacy policy
-- **Clinic dashboard** — Contacts (recall list, CSV import, per-contact activity timeline) and Knowledge (clinic facts for the outreach agent)
+- **Org dashboard** — Contacts (contact list, CSV import, per-contact activity timeline) and Knowledge (org facts for the agent)
 - **Supabase Auth**, SSR cookie-based sessions, with route gating in `proxy.ts`
 - **Mirenta API** for orgs, contacts, knowledge, and timeline (`MIRENTA_API_BASE_URL` + `MIRENTA_API_PREFIX`)
 - **Server Actions** wrapping API calls for every product mutation (`lib/*/actions.ts`)
