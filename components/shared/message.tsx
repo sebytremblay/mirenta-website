@@ -9,18 +9,18 @@ export function Message({
   children: React.ReactNode
   className?: string
 }) {
-  const isHuman = role === "human"
+  const isUser = role === "user"
 
   return (
     <div
       className={cn(
         "flex max-w-[85%] flex-col gap-1 rounded-xl px-3 py-2",
-        isHuman ? "self-end bg-muted" : "self-start bg-primary/5",
+        isUser ? "self-end bg-muted" : "self-start bg-primary/5",
         className
       )}
     >
       <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-        {isHuman ? "Contact" : "Agent"}
+        {isUser ? "You" : "Assistant"}
       </span>
       <div className="whitespace-pre-wrap text-sm text-foreground">{children}</div>
     </div>

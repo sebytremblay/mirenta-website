@@ -1,59 +1,71 @@
 import { apiFetch } from "@/lib/api/client"
 
-export async function listKnowledge(
+export async function listKnowledgeArticles(
   accessToken: string,
   orgId: string
-): Promise<models.IKnowledge[]> {
-  return apiFetch<models.IKnowledge[]>(`/organizations/${orgId}/knowledge`, {
-    accessToken,
-  })
+): Promise<models.IKnowledgeArticle[]> {
+  return apiFetch<models.IKnowledgeArticle[]>(
+    `/organizations/${orgId}/knowledge`,
+    { accessToken }
+  )
 }
 
-export async function getKnowledge(
+export async function getKnowledgeArticle(
   accessToken: string,
   orgId: string,
-  knowledgeId: string
-): Promise<models.IKnowledge> {
-  const entries = await listKnowledge(accessToken, orgId)
-  const entry = entries.find((e) => e.id === knowledgeId)
+  articleId: string
+): Promise<models.IKnowledgeArticle> {
+  const entries = await listKnowledgeArticles(accessToken, orgId)
+  const entry = entries.find((e) => e.id === articleId)
   if (!entry) {
-    throw new Error("Knowledge entry not found")
+    throw new Error("Knowledge article not found")
   }
   return entry
 }
 
-export async function createKnowledge(
+export async function createKnowledgeArticle(
   accessToken: string,
   orgId: string,
   body: {
     title: string
-    content: string
-    kind?: models.KnowledgeKind
-    metadata?: Record<string, unknown>
-    is_active?: boolean
+    slug: string
+    body?: string
+    summary?: string | null
+    tags?: string[]
+    status?: models.ArticleStatus
+    visibility?: models.Visibility
+    source_url?: string | null
+    metadata?: models.Json
   }
-): Promise<models.IKnowledge> {
-  return apiFetch<models.IKnowledge>(`/organizations/${orgId}/knowledge`, {
-    accessToken,
-    method: "POST",
-    body,
-  })
+): Promise<models.IKnowledgeArticle> {
+  return apiFetch<models.IKnowledgeArticle>(
+    `/organizations/${orgId}/knowledge`,
+    {
+      accessToken,
+      method: "POST",
+      body,
+    }
+  )
 }
 
-export async function updateKnowledge(
+export async function updateKnowledgeArticle(
   accessToken: string,
   orgId: string,
-  knowledgeId: string,
+  articleId: string,
   body: {
     title?: string
-    content?: string
-    kind?: models.KnowledgeKind
-    metadata?: Record<string, unknown>
-    is_active?: boolean
+    slug?: string
+    body?: string
+    summary?: string | null
+    tags?: string[]
+    status?: models.ArticleStatus
+    visibility?: models.Visibility
+    source_url?: string | null
+    metadata?: models.Json
   }
-): Promise<models.IKnowledge> {
-  return apiFetch<models.IKnowledge>(
-    `/organizations/${orgId}/knowledge/${knowledgeId}`,
+): Promise<models.IKnowledgeArticle> {
+  return apiFetch<models.IKnowledgeArticle>(
+    `/organizations/${orgId}/knowledge/${articleId}`,
     {
       accessToken,
       method: "PATCH",
