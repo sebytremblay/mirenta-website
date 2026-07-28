@@ -63,7 +63,7 @@ export async function signInAction(formData: FormData) {
   posthog.capture({ distinctId: userId, event: "user_signed_in", properties: { email } })
   await posthog.shutdown()
 
-  redirect("/contacts")
+  redirect("/chat")
 }
 
 export async function forgotPasswordAction(formData: FormData) {
@@ -187,7 +187,7 @@ export async function completeOnboardingAction() {
   posthog.capture({ distinctId: userId, event: "onboarding_completed", properties: { user_id: userId } })
   await posthog.shutdown()
 
-  redirect("/contacts")
+  redirect("/chat")
 }
 
 export async function signOutAction() {

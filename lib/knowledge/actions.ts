@@ -1,60 +1,87 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { requireAccessToken } from "@/lib/api/auth"
+
 import { ApiError } from "@/lib/api/client"
-import { createKnowledge, updateKnowledge } from "@/lib/api/knowledge"
+import {
+  createKnowledgeArticle,
+  updateKnowledgeArticle,
+} from "@/lib/api/knowledge"
+import { requireAccessToken } from "@/lib/api/auth"
 import { getPrimaryOrgId } from "@/lib/api/org"
+import { getPostHogClient } from "@/lib/posthog-server"
 
-export async function createKnowledgeAction(formData: FormData) {
-  const title = formData.get("name")?.toString().trim()
-  const content = formData.get("content")?.toString().trim()
-
-  if (!title) return { error: "Name is required." }
-  if (!content) return { error: "Content is required." }
-
-  const { accessToken } = await requireAccessToken()
-
-  try {
-    const orgId = await getPrimaryOrgId(accessToken)
-    if (!orgId) return { error: "No organization found." }
-
-    await createKnowledge(accessToken, orgId, {
-      title,
-      content,
-      kind: "general",
-    })
-  } catch (error) {
-    const message =
-      error instanceof ApiError ? error.message : "Failed to create knowledge entry."
-    return { error: message }
-  }
-
-  revalidatePath("/knowledge")
-  return { error: null }
+function slugify(title: string): string {
+  return title
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 64)
 }
 
-export async function updateKnowledgeAction(id: string, formData: FormData) {
-  const title = formData.get("name")?.toString().trim()
-  const content = formData.get("content")?.toString().trim()
+export async function createArticleAction(
+  formData: FormData
+): Promise<{ error: string | null }> {
+  const title = formData.get("title")?.toString()?.trim()
+  const body = formData.get("body")?.toString() ?? ""
 
-  if (!title) return { error: "Name is required." }
-  if (!content) return { error: "Content is required." }
-
-  const { accessToken } = await requireAccessToken()
+  if (!title) return { error: "Title is required." }
 
   try {
+    const { accessToken, userId } = await requireAccessToken()
     const orgId = await getPrimaryOrgId(accessToken)
     if (!orgId) return { error: "No organization found." }
 
-    await updateKnowledge(accessToken, orgId, id, { title, content })
+    const article = await createKnowledgeArticle(accessToken, orgId, {
+      title,
+      slug: slugify(title) || `article-${Date.now()}`,
+      body,
+      status: "draft",
+      visibility: "organization",
+    })
+
+    const posthog = getPostHogClient()
+    posthog.identify({ distinctId: userId })
+    posthog.capture({
+      distinctId: userId,
+      event: "knowledge_article_created",
+      properties: { user_id: userId, article_id: article.id },
+    })
+    await posthog.shutdown()
+
+    revalidatePath("/knowledge")
+    return { error: null }
   } catch (error) {
     const message =
-      error instanceof ApiError ? error.message : "Failed to update knowledge entry."
+      error instanceof ApiError ? error.message : "Failed to create article."
     return { error: message }
   }
+}
 
-  revalidatePath(`/knowledge/${id}`)
-  revalidatePath("/knowledge")
-  return { error: null }
+export async function updateArticleAction(
+  articleId: string,
+  formData: FormData
+): Promise<{ error: string | null }> {
+  const title = formData.get("title")?.toString()?.trim()
+  const body = formData.get("body")?.toString()
+
+  try {
+    const { accessToken } = await requireAccessToken()
+    const orgId = await getPrimaryOrgId(accessToken)
+    if (!orgId) return { error: "No organization found." }
+
+    await updateKnowledgeArticle(accessToken, orgId, articleId, {
+      ...(title ? { title, slug: slugify(title) } : {}),
+      ...(body !== undefined ? { body } : {}),
+    })
+
+    revalidatePath("/knowledge")
+    revalidatePath(`/knowledge/${articleId}`)
+    return { error: null }
+  } catch (error) {
+    const message =
+      error instanceof ApiError ? error.message : "Failed to update article."
+    return { error: message }
+  }
 }

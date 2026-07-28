@@ -9,7 +9,6 @@ const navLinks = [
     label: "Support",
     href: "mailto:alexander@mirenta.ai?subject=Mirenta%20Support&body=Hi%2C%0A%0AI%20need%20help%20with%3A%0A",
   },
-  { label: "About", href: "/about-us" },
 ];
 
 const LandingHeader: React.FC = () => {

@@ -1,12 +1,4 @@
 declare namespace models {
-  // ── UI / Component types ──────────────────────────────────────
-
-  interface IFeatureProps {
-    image: string;
-    title: string;
-    description: string;
-  }
-
   // ── Shared primitives ─────────────────────────────────────────
 
   type Timestamps = {
@@ -14,235 +6,211 @@ declare namespace models {
     updated_at: string;
   };
 
-  type Channel = "sms" | "email" | "voice" | "webhook" | "portal";
+  type SoftDelete = {
+    deleted_at: string | null;
+  };
 
-  type MessageRole = "ai" | "human";
+  type Json = Record<string, unknown>;
 
-  /** A single turn in a transcript or messaging thread. */
-  interface IMessage {
-    role: MessageRole;
-    content: string;
-  }
+  // ── Enums (public.*) ──────────────────────────────────────────
 
-  // ── Database / API row types ──────────────────────────────────
-
-  // 0002_profiles
-  interface IProfile extends Timestamps {
-    id: string;
-    full_name: string | null;
-    avatar_url: string | null;
-    onboarding_completed: boolean;
-  }
-
-  // 0001_organizations
   type OrgRole = "owner" | "admin" | "member";
 
-  interface IOrganization extends Timestamps {
+  type MessageRole = "system" | "user" | "assistant" | "tool";
+
+  type MessageStatus =
+    | "pending"
+    | "streaming"
+    | "complete"
+    | "error"
+    | "cancelled";
+
+  type Visibility = "private" | "organization" | "public";
+
+  type ArticleStatus = "draft" | "published" | "archived";
+
+  // ── Message content parts (messages.content JSONB) ────────────
+
+  type MessagePartType = "text" | "image" | "tool_call" | "tool_result";
+
+  interface IMessageTextPart {
+    type: "text";
+    text: string;
+  }
+
+  interface IMessageImagePart {
+    type: "image";
+    url: string;
+  }
+
+  interface IMessageToolCallPart {
+    type: "tool_call";
+    name: string;
+    arguments: Json;
+  }
+
+  interface IMessageToolResultPart {
+    type: "tool_result";
+    tool_call_id: string;
+    output: Json;
+  }
+
+  type MessagePart =
+    | IMessageTextPart
+    | IMessageImagePart
+    | IMessageToolCallPart
+    | IMessageToolResultPart;
+
+  // ── List item schema fields (lists.item_schema JSONB) ─────────
+
+  type ListFieldType = "text" | "number" | "boolean" | "date" | "select";
+
+  interface IListFieldSchema {
+    key: string;
+    label: string;
+    type: ListFieldType;
+    required?: boolean;
+  }
+
+  // ── Identity & tenancy ────────────────────────────────────────
+
+  // profiles
+  interface IProfile extends Timestamps {
+    id: string;
+    email: string;
+    full_name: string | null;
+    avatar_url: string | null;
+    job_title: string | null;
+    timezone: string;
+    preferences: Json;
+    last_seen_at: string | null;
+  }
+
+  // organizations
+  interface IOrganization extends Timestamps, SoftDelete {
     id: string;
     name: string;
     slug: string;
-    website_url: string | null;
-    phone: string | null;
-    timezone: string;
+    logo_url: string | null;
+    default_model: string;
+    system_prompt: string | null;
+    settings: Json;
+    created_by: string | null;
   }
 
-  interface IOrganizationMember extends Timestamps {
-    org_id: string;
+  // organization_members
+  interface IOrganizationMember extends Timestamps, SoftDelete {
+    id: string;
+    organization_id: string;
     user_id: string;
     role: OrgRole;
+    team: string | null;
+    joined_at: string;
   }
 
-  // 0009_knowledge
-  type KnowledgeKind =
-    | "general"
-    | "booking"
-    | "hours"
-    | "services"
-    | "faq"
-    | "policy";
+  // ── Chat ──────────────────────────────────────────────────────
 
-  interface IKnowledge extends Timestamps {
+  // conversations
+  interface IConversation extends Timestamps, SoftDelete {
     id: string;
-    org_id: string;
-    kind: KnowledgeKind;
+    organization_id: string;
+    user_id: string;
     title: string;
-    content: string;
-    metadata: Record<string, unknown>;
-    is_active: boolean;
+    title_is_auto: boolean;
+    model: string;
+    system_prompt: string | null;
+    temperature: number;
+    max_output_tokens: number | null;
+    visibility: Visibility;
+    share_token: string | null;
+    current_leaf_message_id: string | null;
+    is_pinned: boolean;
+    is_archived: boolean;
+    message_count: number;
+    last_message_at: string | null;
+    metadata: Json;
   }
 
-  // 0003_contacts
-  type ContactStatus = "active" | "paused" | "archived" | "dnc";
-
-  interface IContact extends Timestamps {
+  // messages
+  interface IMessage extends Timestamps, SoftDelete {
     id: string;
-    org_id: string;
-    external_id: string | null;
-    first_name: string | null;
-    last_name: string | null;
-    phone: string | null;
-    email: string | null;
-    timezone: string;
-    status: ContactStatus;
-    attributes: Record<string, unknown>;
+    conversation_id: string;
+    organization_id: string;
+    parent_message_id: string | null;
+    role: MessageRole;
+    author_id: string | null;
+    content: MessagePart[];
+    text_content: string | null;
+    status: MessageStatus;
+    error: Json | null;
+    model: string | null;
+    finish_reason: string | null;
+    prompt_tokens: number | null;
+    completion_tokens: number | null;
+    total_tokens: number;
+    latency_ms: number | null;
+    metadata: Json;
   }
 
-  interface IContactState {
-    contact_id: string;
-    org_id: string;
-    current_state: string;
-    goal: string | null;
-    temporal_workflow_id: string | null;
-    last_contacted_at: string | null;
-    contact_attempts: number;
-    attempts_window_start: string | null;
-    next_task_at: string | null;
-    memory_summary: string | null;
-    data: Record<string, unknown>;
-    updated_at: string;
-  }
+  // ── Lists ─────────────────────────────────────────────────────
 
-  interface IConsent {
+  // lists
+  interface IList extends Timestamps, SoftDelete {
     id: string;
-    org_id: string;
-    contact_id: string;
-    channel: Channel;
-    granted: boolean;
-    source: string;
-    note: string | null;
-    occurred_at: string;
-    created_at: string;
+    organization_id: string;
+    user_id: string;
+    name: string;
+    description: string | null;
+    kind: string;
+    icon: string | null;
+    item_schema: IListFieldSchema[];
+    visibility: Visibility;
+    item_count: number;
+    metadata: Json;
   }
 
-  /** Latest consent decision per contact/channel (`current_consent` view). */
-  interface ICurrentConsent {
-    contact_id: string;
-    channel: Channel;
-    granted: boolean;
-    source: string;
-    occurred_at: string;
-  }
-
-  // 0004_signals
-  type SignalType =
-    | "webhook"
-    | "inbound_call"
-    | "inbound_sms"
-    | "inbound_email"
-    | "portal_event"
-    | "interaction_result"
-    | "manual";
-
-  type SignalStatus =
-    | "received"
-    | "delivered"
-    | "processed"
-    | "ignored"
-    | "failed";
-
-  interface ISignal {
+  // list_items
+  interface IListItem extends Timestamps, SoftDelete {
     id: string;
-    org_id: string;
-    contact_id: string | null;
-    type: SignalType;
-    channel: Channel | null;
-    source: string | null;
-    dedup_key: string | null;
-    payload: Record<string, unknown>;
-    raw_payload: Record<string, unknown> | null;
-    status: SignalStatus;
-    error: string | null;
-    received_at: string;
-    delivered_at: string | null;
-    processed_at: string | null;
+    list_id: string;
+    organization_id: string;
+    position: number;
+    title: string | null;
+    notes: string | null;
+    data: Json;
+    entity_type: string | null;
+    entity_id: string | null;
+    source_message_id: string | null;
+    is_completed: boolean;
+    created_by: string | null;
   }
 
-  // 0005_tasks
-  type TaskType = "call" | "sms" | "email" | "webhook" | "api_call";
+  // ── Knowledge ─────────────────────────────────────────────────
 
-  type TaskStatus =
-    | "scheduled"
-    | "running"
-    | "completed"
-    | "failed"
-    | "canceled"
-    | "skipped_guardrail";
-
-  interface ITask extends Timestamps {
+  // knowledge_articles
+  interface IKnowledgeArticle extends Timestamps, SoftDelete {
     id: string;
-    org_id: string;
-    contact_id: string;
-    caused_by_signal_id: string | null;
-    type: TaskType;
-    status: TaskStatus;
-    idempotency_key: string;
-    scheduled_for: string;
-    payload: Record<string, unknown>;
-    guardrail_result: Record<string, unknown> | null;
-    attempts: number;
-    max_attempts: number;
-    temporal_workflow_id: string | null;
-    temporal_run_id: string | null;
-    error: string | null;
-    started_at: string | null;
-    completed_at: string | null;
-  }
-
-  // 0006_interactions
-  type InteractionDirection = "outbound" | "inbound";
-
-  type InteractionOutcome =
-    | "goal_achieved"
-    | "progressed"
-    | "no_answer"
-    | "voicemail"
-    | "declined"
-    | "opt_out"
-    | "handoff_human"
-    | "error";
-
-  interface IInteraction {
-    id: string;
-    org_id: string;
-    contact_id: string;
-    task_id: string | null;
-    channel: Channel;
-    direction: InteractionDirection;
-    agent_graph: string | null;
-    transcript: unknown[];
+    organization_id: string;
+    title: string;
+    slug: string;
     summary: string | null;
-    outcome: InteractionOutcome | null;
-    outcome_data: Record<string, unknown>;
-    guardrail_flags: unknown[];
-    provider_ref: string | null;
-    recording_url: string | null;
-    input_tokens: number | null;
-    output_tokens: number | null;
-    cost_usd: number | null;
-    result_signal_id: string | null;
-    started_at: string;
-    ended_at: string | null;
-    created_at: string;
+    body: string;
+    tags: string[];
+    status: ArticleStatus;
+    visibility: Visibility;
+    source_url: string | null;
+    author_id: string | null;
+    published_at: string | null;
+    expires_at: string | null;
+    view_count: number;
+    metadata: Json;
   }
 
-  /** Contact timeline convenience view (`contact_timeline`). */
-  type TimelineEntryKind = "signal" | "task" | "interaction";
-
-  interface ITimelineEntry {
-    contact_id: string;
-    kind: TimelineEntryKind;
+  /** Return shape of public.search_knowledge_articles(). */
+  interface IKnowledgeSearchResult {
     id: string;
-    occurred_at: string;
-    label: string;
-    data: Record<string, unknown>;
-  }
-
-  // ── Integrations ──────────────────────────────────────────────
-  // Migrated from backend schema (0021_google_credentials)
-
-  /** Google Calendar OAuth connection status for an organization. */
-  interface IGoogleConnection {
-    connected: boolean;
-    google_email: string | null;
+    title: string;
+    summary: string | null;
+    rank: number;
   }
 }

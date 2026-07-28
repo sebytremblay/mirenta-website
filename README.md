@@ -45,7 +45,7 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ```
 app/
-  page.tsx, about-us/, changelog/, privacy-policy/   # public marketing site
+  page.tsx, changelog/, privacy-policy/   # public marketing site
   (auth-pages)/        # sign-in, sign-up, forgot-password
   auth/callback/        # OAuth / email-link code exchange (Route Handler)
   onboarding/            # name → company → website → ready

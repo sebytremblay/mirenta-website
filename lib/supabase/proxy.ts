@@ -35,10 +35,13 @@ export async function updateSession(request: NextRequest) {
   const isOnboarding = pathname.startsWith("/onboarding")
   const isProtected =
     pathname.startsWith("/dashboard") ||
-    pathname.startsWith("/contacts") ||
+    pathname.startsWith("/chat") ||
+    pathname.startsWith("/lists") ||
     pathname.startsWith("/knowledge") ||
-    pathname.startsWith("/settings")
-  const isPublic = pathname === "/" || pathname.startsWith("/auth") || pathname.startsWith("/privacy-policy") || pathname.startsWith("/terms-and-conditions") || pathname.startsWith("/about-us") || pathname.startsWith("/changelog")
+    pathname.startsWith("/automations") ||
+    pathname.startsWith("/settings") ||
+    pathname.startsWith("/contacts")
+  const isPublic = pathname === "/" || pathname.startsWith("/auth") || pathname.startsWith("/privacy-policy") || pathname.startsWith("/terms-and-conditions") || pathname.startsWith("/changelog")
 
   // Not signed in — protect onboarding and dashboard routes
   if (!user) {
@@ -61,7 +64,7 @@ export async function updateSession(request: NextRequest) {
 
   if (onboarded && (isAuthRoute || isOnboarding)) {
     const url = request.nextUrl.clone()
-    url.pathname = "/contacts"
+    url.pathname = "/chat"
     return NextResponse.redirect(url)
   }
 
