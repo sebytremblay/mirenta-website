@@ -1,21 +1,30 @@
 "use client"
 
-import { useEffect, useMemo, useState, useTransition } from "react"
+import { useEffect, useMemo, useRef, useState, useTransition } from "react"
 
 import { ChatComposer } from "@/components/chat/chat-composer"
 import { ChatThread } from "@/components/chat/chat-thread"
 import {
   cancelMessageAction,
-  refreshConversationAction,
   sendMessageAction,
 } from "@/lib/chat/actions"
 import {
-  activePath,
-  isInFlightStatus,
-  upsertMessage,
-  visibleTranscript,
-} from "@/lib/chat/path"
+  displayMessages,
+  isInFlight,
+  messageText,
+} from "@/lib/chat/active-path"
 import { createClient } from "@/lib/supabase/client"
+
+function upsertMessage(
+  messages: models.IMessage[],
+  next: models.IMessage
+): models.IMessage[] {
+  const index = messages.findIndex((message) => message.id === next.id)
+  if (index === -1) return [...messages, next]
+  const copy = [...messages]
+  copy[index] = next
+  return copy
+}
 
 function optimisticUserMessage(
   conversationId: string,
@@ -48,20 +57,6 @@ function optimisticUserMessage(
   }
 }
 
-function asMessage(row: Record<string, unknown>): models.IMessage | null {
-  if (typeof row.id !== "string" || typeof row.conversation_id !== "string") {
-    return null
-  }
-  return row as unknown as models.IMessage
-}
-
-function asConversation(
-  row: Record<string, unknown>
-): Partial<models.IConversation> | null {
-  if (typeof row.id !== "string") return null
-  return row as unknown as Partial<models.IConversation>
-}
-
 export function ChatConversation({
   conversation: initialConversation,
   initialMessages,
@@ -72,26 +67,34 @@ export function ChatConversation({
   const [conversation, setConversation] = useState(initialConversation)
   const [messages, setMessages] = useState(initialMessages)
   const [error, setError] = useState<string | null>(null)
-  const [isSubmitting, startTransition] = useTransition()
+  const [isPending, startTransition] = useTransition()
+  const optimisticIdRef = useRef<string | null>(null)
+  const [serverSnapshot, setServerSnapshot] = useState({
+    conversation: initialConversation,
+    messages: initialMessages,
+  })
 
-  const leafId = conversation.current_leaf_message_id
-  const path = useMemo(
-    () => activePath(messages, leafId),
-    [messages, leafId]
-  )
-  const transcript = useMemo(() => visibleTranscript(path), [path])
+  if (
+    initialConversation !== serverSnapshot.conversation ||
+    initialMessages !== serverSnapshot.messages
+  ) {
+    setServerSnapshot({
+      conversation: initialConversation,
+      messages: initialMessages,
+    })
+    setConversation(initialConversation)
+    setMessages(initialMessages)
+  }
 
-  const streamingMessage = useMemo(
-    () =>
-      [...messages]
-        .reverse()
-        .find(
-          (message) =>
-            message.role === "assistant" && isInFlightStatus(message.status)
-        ) ?? null,
-    [messages]
+  const visibleMessages = useMemo(
+    () => displayMessages(messages, conversation.current_leaf_message_id),
+    [messages, conversation.current_leaf_message_id]
   )
-  const streamingMessageId = streamingMessage?.id ?? null
+
+  const streamingMessage = visibleMessages.find(
+    (message) =>
+      message.role === "assistant" && isInFlight(message.status)
+  )
 
   useEffect(() => {
     const supabase = createClient()
@@ -107,28 +110,40 @@ export function ChatConversation({
         },
         (payload) => {
           if (payload.eventType === "DELETE") {
-            const oldRow = payload.old as Record<string, unknown>
-            const id = typeof oldRow.id === "string" ? oldRow.id : null
-            if (!id) return
+            const oldRow = payload.old as { id?: string } | null
+            if (!oldRow?.id) return
             setMessages((current) =>
-              current.filter((message) => message.id !== id)
+              current.filter((message) => message.id !== oldRow.id)
             )
             return
           }
 
-          const next = asMessage(payload.new as Record<string, unknown>)
-          if (!next || next.deleted_at) return
+          const row = payload.new as models.IMessage | null
+          if (!row?.id) return
 
-          setMessages((current) => upsertMessage(current, next))
-          if (
-            next.role === "assistant" ||
-            next.role === "user" ||
-            next.role === "tool"
-          ) {
+          setMessages((current) => {
+            let next = upsertMessage(current, row)
+
+            // Drop the optimistic user bubble once the real user row arrives.
+            if (
+              row.role === "user" &&
+              optimisticIdRef.current &&
+              messageText(row).trim()
+            ) {
+              const optimisticId = optimisticIdRef.current
+              next = next.filter((message) => message.id !== optimisticId)
+              optimisticIdRef.current = null
+            }
+
+            return next
+          })
+
+          // Inserts bump `current_leaf_message_id` via DB trigger.
+          if (payload.eventType === "INSERT") {
             setConversation((current) => ({
               ...current,
-              current_leaf_message_id: next.id,
-              last_message_at: next.created_at,
+              current_leaf_message_id: row.id,
+              last_message_at: row.created_at,
             }))
           }
         }
@@ -142,9 +157,9 @@ export function ChatConversation({
           filter: `id=eq.${conversation.id}`,
         },
         (payload) => {
-          const next = asConversation(payload.new as Record<string, unknown>)
-          if (!next) return
-          setConversation((current) => ({ ...current, ...next }))
+          const row = payload.new as models.IConversation | null
+          if (!row?.id) return
+          setConversation(row)
         }
       )
       .subscribe()
@@ -154,81 +169,38 @@ export function ChatConversation({
     }
   }, [conversation.id])
 
-  // If we land mid-stream (or Realtime is delayed), refresh until settled.
-  useEffect(() => {
-    if (!streamingMessageId) return
-
-    const interval = window.setInterval(() => {
-      void refreshConversationAction(conversation.id).then((result) => {
-        if (result.error || !result.conversation) return
-        setConversation(result.conversation)
-        setMessages(result.messages)
-      })
-    }, 2500)
-
-    return () => window.clearInterval(interval)
-  }, [conversation.id, streamingMessageId])
-
   function handleSubmit(value: string) {
     setError(null)
-    const parentId = leafId
+    const parentId = conversation.current_leaf_message_id
     const optimistic = optimisticUserMessage(
       conversation.id,
       conversation.organization_id,
       value,
       parentId
     )
+    optimisticIdRef.current = optimistic.id
     setMessages((current) => [...current, optimistic])
-    setConversation((current) => ({
-      ...current,
-      current_leaf_message_id: optimistic.id,
-    }))
 
     startTransition(async () => {
       const result = await sendMessageAction(conversation.id, value)
-      if (result.error || !result.assistantMessage) {
+      if (result.error) {
+        setError(result.error)
         setMessages((current) =>
           current.filter((message) => message.id !== optimistic.id)
         )
-        setConversation((current) => ({
-          ...current,
-          current_leaf_message_id: parentId,
-        }))
-        setError(result.error ?? "Failed to send message.")
+        optimisticIdRef.current = null
         return
       }
 
-      const assistant = result.assistantMessage
-      const refreshed = await refreshConversationAction(conversation.id)
-      if (refreshed.conversation && !refreshed.error) {
-        setConversation(refreshed.conversation)
-        setMessages(refreshed.messages)
-        return
-      }
-
-      setMessages((current) => {
-        const withoutOptimistic = current.filter(
-          (message) => message.id !== optimistic.id
-        )
-        const userMessage: models.IMessage = {
-          ...optimistic,
-          id: assistant.parent_message_id ?? optimistic.id,
-          parent_message_id: parentId,
-        }
-        return upsertMessage(
-          upsertMessage(withoutOptimistic, userMessage),
-          assistant
-        )
-      })
-      setConversation((current) => ({
-        ...current,
-        current_leaf_message_id: assistant.id,
-      }))
+      if (result.messages) setMessages(result.messages)
+      if (result.conversation) setConversation(result.conversation)
+      optimisticIdRef.current = null
     })
   }
 
   function handleCancel() {
     if (!streamingMessage) return
+    setError(null)
     startTransition(async () => {
       const result = await cancelMessageAction(
         streamingMessage.id,
@@ -238,37 +210,35 @@ export function ChatConversation({
         setError(result.error)
         return
       }
-      if (result.message) {
-        setMessages((current) => upsertMessage(current, result.message!))
-      }
+      if (result.messages) setMessages(result.messages)
+      if (result.conversation) setConversation(result.conversation)
     })
   }
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col bg-background">
+    <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background">
       <header className="shrink-0 px-6 py-4">
         <h1 className="text-sm font-medium text-muted-foreground">
           {conversation.title || "New chat"}
         </h1>
       </header>
 
-      <ChatThread messages={transcript} className="min-h-0 flex-1" />
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        <ChatThread messages={visibleMessages} className="absolute inset-0" />
+      </div>
 
-      <div className="shrink-0 px-4 pb-6">
-        <div className="mx-auto w-full max-w-2xl space-y-2">
+      <div className="shrink-0 bg-background px-4 pt-3 pb-4">
+        <div className="mx-auto w-full max-w-2xl">
           {error ? (
-            <p className="text-center text-sm text-destructive" role="alert">
-              {error}
-            </p>
+            <p className="mb-2 text-center text-xs text-destructive">{error}</p>
           ) : null}
           <ChatComposer
             rounded="full"
             placeholder="Ask me anything"
             onSubmit={handleSubmit}
             onCancel={handleCancel}
-            isSubmitting={isSubmitting && !streamingMessage}
+            disabled={isPending}
             isStreaming={Boolean(streamingMessage)}
-            disabled={isSubmitting && !streamingMessage}
           />
         </div>
       </div>

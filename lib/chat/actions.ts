@@ -2,34 +2,49 @@
 
 import { revalidatePath } from "next/cache"
 
-import { ApiError } from "@/lib/api/client"
 import { requireAccessToken } from "@/lib/api/auth"
+import { ApiError } from "@/lib/api/client"
 import {
   createConversation,
   getConversation,
 } from "@/lib/api/conversations"
-import { cancelMessage, createMessage, listMessages } from "@/lib/api/messages"
-import { getPrimaryOrgId } from "@/lib/api/org"
+import {
+  cancelMessage,
+  createMessage,
+  listMessages,
+} from "@/lib/api/messages"
+import { requirePrimaryOrgId } from "@/lib/api/org"
 import { getPostHogClient } from "@/lib/posthog-server"
 
+export type ChatActionResult = {
+  error: string | null
+  conversationId?: string
+  conversation?: models.IConversation
+  messages?: models.IMessage[]
+  assistantMessage?: models.IMessage
+}
+
+function actionError(error: unknown): string {
+  if (error instanceof ApiError) return error.message
+  if (error instanceof Error) return error.message
+  return "Something went wrong"
+}
+
+/** Create a thread and post the first user turn. */
 export async function startChatAction(
   content: string
-): Promise<{ conversationId: string | null; error: string | null }> {
+): Promise<ChatActionResult> {
   const trimmed = content.trim()
-  if (!trimmed) return { conversationId: null, error: "Message is required." }
+  if (!trimmed) {
+    return { error: "Message cannot be empty" }
+  }
 
   try {
-    const { accessToken, userId } = await requireAccessToken()
-    const orgId = await getPrimaryOrgId(accessToken)
-    if (!orgId) return { conversationId: null, error: "No organization found." }
+    const { userId, accessToken } = await requireAccessToken()
+    const orgId = await requirePrimaryOrgId(accessToken)
 
-    const conversation = await createConversation(accessToken, orgId, {
-      title: "New chat",
-    })
-
-    await createMessage(accessToken, conversation.id, {
-      content: trimmed,
-    })
+    const conversation = await createConversation(accessToken, orgId)
+    await createMessage(accessToken, conversation.id, { content: trimmed })
 
     const posthog = getPostHogClient()
     posthog.identify({ distinctId: userId })
@@ -37,7 +52,6 @@ export async function startChatAction(
       distinctId: userId,
       event: "chat_started",
       properties: {
-        user_id: userId,
         conversation_id: conversation.id,
         organization_id: orgId,
       },
@@ -45,34 +59,38 @@ export async function startChatAction(
     await posthog.shutdown()
 
     revalidatePath("/chat")
-    return { conversationId: conversation.id, error: null }
+    revalidatePath("/chat", "layout")
+
+    return {
+      error: null,
+      conversationId: conversation.id,
+    }
   } catch (error) {
-    const message =
-      error instanceof ApiError ? error.message : "Failed to start chat."
-    return { conversationId: null, error: message }
+    return { error: actionError(error) }
   }
 }
 
+/** Post a user turn; returns the streaming assistant row + refreshed tree. */
 export async function sendMessageAction(
   conversationId: string,
   content: string
-): Promise<{
-  assistantMessage: models.IMessage | null
-  error: string | null
-}> {
+): Promise<ChatActionResult> {
   const trimmed = content.trim()
   if (!trimmed) {
-    return { assistantMessage: null, error: "Message is required." }
+    return { error: "Message cannot be empty" }
   }
 
   try {
-    const { accessToken, userId } = await requireAccessToken()
-
+    const { userId, accessToken } = await requireAccessToken()
     const assistantMessage = await createMessage(
       accessToken,
       conversationId,
       { content: trimmed }
     )
+    const [messages, conversation] = await Promise.all([
+      listMessages(accessToken, conversationId),
+      getConversation(accessToken, conversationId),
+    ])
 
     const posthog = getPostHogClient()
     posthog.identify({ distinctId: userId })
@@ -80,55 +98,48 @@ export async function sendMessageAction(
       distinctId: userId,
       event: "chat_message_sent",
       properties: {
-        user_id: userId,
         conversation_id: conversationId,
-        assistant_message_id: assistantMessage.id,
+        message_id: assistantMessage.id,
       },
     })
     await posthog.shutdown()
 
     revalidatePath(`/chat/${conversationId}`)
-    return { assistantMessage, error: null }
+    revalidatePath("/chat")
+    revalidatePath("/chat", "layout")
+
+    return {
+      error: null,
+      assistantMessage,
+      messages,
+      conversation,
+    }
   } catch (error) {
-    const message =
-      error instanceof ApiError ? error.message : "Failed to send message."
-    return { assistantMessage: null, error: message }
+    return { error: actionError(error) }
   }
 }
 
 export async function cancelMessageAction(
   messageId: string,
   conversationId: string
-): Promise<{ message: models.IMessage | null; error: string | null }> {
+): Promise<ChatActionResult> {
   try {
     const { accessToken } = await requireAccessToken()
-    const message = await cancelMessage(accessToken, messageId)
-    revalidatePath(`/chat/${conversationId}`)
-    return { message, error: null }
-  } catch (error) {
-    const message =
-      error instanceof ApiError ? error.message : "Failed to cancel message."
-    return { message: null, error: message }
-  }
-}
-
-export async function refreshConversationAction(conversationId: string): Promise<{
-  conversation: models.IConversation | null
-  messages: models.IMessage[]
-  error: string | null
-}> {
-  try {
-    const { accessToken } = await requireAccessToken()
-    const [conversation, messages] = await Promise.all([
-      getConversation(accessToken, conversationId),
+    const assistantMessage = await cancelMessage(accessToken, messageId)
+    const [messages, conversation] = await Promise.all([
       listMessages(accessToken, conversationId),
+      getConversation(accessToken, conversationId),
     ])
-    return { conversation, messages, error: null }
+
+    revalidatePath(`/chat/${conversationId}`)
+
+    return {
+      error: null,
+      assistantMessage,
+      messages,
+      conversation,
+    }
   } catch (error) {
-    const message =
-      error instanceof ApiError
-        ? error.message
-        : "Failed to refresh conversation."
-    return { conversation: null, messages: [], error: message }
+    return { error: actionError(error) }
   }
 }

@@ -47,7 +47,7 @@ declare namespace models {
     type: "tool_call";
     name: string;
     arguments: Json;
-    tool_call_id: string;
+    tool_call_id?: string | null;
   }
 
   interface IMessageToolResultPart {
@@ -93,6 +93,7 @@ declare namespace models {
     name: string;
     slug: string;
     logo_url: string | null;
+    website_url: string | null;
     default_model: string;
     system_prompt: string | null;
     settings: Json;

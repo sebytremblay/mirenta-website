@@ -10,11 +10,11 @@ Built with **Next.js 16** (App Router, Turbopack), **Supabase Auth**, and the **
 
 ## What's included
 
-- **Public marketing site** — landing page, About Us, changelog, privacy policy
-- **Org dashboard** — Contacts (contact list, CSV import, per-contact activity timeline) and Knowledge (org facts for the agent)
+- **Public marketing site** — landing page, changelog, privacy policy
+- **Org dashboard** — Chat, Library, Settings
 - **Supabase Auth**, SSR cookie-based sessions, with route gating in `proxy.ts`
-- **Mirenta API** for orgs, contacts, knowledge, and timeline (`MIRENTA_API_BASE_URL` + `MIRENTA_API_PREFIX`)
-- **Server Actions** wrapping API calls for every product mutation (`lib/*/actions.ts`)
+- **Mirenta API** for orgs, profiles, knowledge, and related product data (`MIRENTA_API_BASE_URL` + `MIRENTA_API_PREFIX`)
+- **Server Actions** for UI mutations (`lib/<feature>/actions.ts`) that call the thin `lib/api/*` HTTP client
 - **PostHog** analytics (client + server)
 
 ## Quickstart
@@ -48,14 +48,12 @@ app/
   page.tsx, changelog/, privacy-policy/   # public marketing site
   (auth-pages)/        # sign-in, sign-up, forgot-password
   auth/callback/        # OAuth / email-link code exchange (Route Handler)
-  onboarding/            # name → company → website → ready
-  (dashboard)/           # contacts, contacts/[id], knowledge, knowledge/[id]
+  (dashboard)/           # chat, library, settings
 components/
-  auth/, contacts/, knowledge/, landing/
-  shared/, ui/
+  auth/, chat/, landing/, file-viewer/, shared/, ui/
 lib/
-  auth|contacts|knowledge/actions.ts   # Server Actions
-  api/                                 # Mirenta API client
+  auth/actions.ts                      # Server Actions (add per feature when UI writes exist)
+  api/                                 # Mirenta API HTTP client (reads + writes)
   supabase/{client,server,proxy}.ts    # Auth only
 proxy.ts
 typings/index.d.ts
@@ -67,7 +65,7 @@ typings/index.d.ts
 The Next.js frontend for Mirenta. Auth is Supabase; product data is the Mirenta API.
 
 **Is the outreach agent in this repo?**
-No — see mirenta-backend. The dashboard reads activity via the contact timeline endpoint.
+No — see mirenta-backend.
 
 **Which environment variables do I need?**
 Supabase URL + publishable key, `MIRENTA_API_BASE_URL` + `MIRENTA_API_PREFIX`, and two PostHog vars. See [docs/configuration.md](docs/configuration.md).
@@ -76,7 +74,7 @@ Supabase URL + publishable key, `MIRENTA_API_BASE_URL` + `MIRENTA_API_PREFIX`, a
 There isn't one — Next.js 16 uses `proxy.ts`.
 
 **How do I add a new dashboard mutation?**
-Add a Server Action in `lib/<feature>/actions.ts` that calls `lib/api/*`, then `revalidatePath`.
+Add or extend `lib/api/<feature>.ts` for the HTTP call, then add a Server Action in `lib/<feature>/actions.ts` that validates input, calls the API helper, and `revalidatePath`s. Don't create empty action stubs ahead of time.
 
 **Stuck in a redirect loop between `/sign-in` and `/onboarding/*`?**
 Usually `profiles.onboarding_completed` and `user_metadata.onboarding_completed` are out of sync. See [docs/authentication.md](docs/authentication.md).

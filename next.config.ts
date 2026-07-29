@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
+import path from "path";
 
 const nextConfig: NextConfig = {
+  // Parent ~/package-lock.json otherwise makes Turbopack pick the wrong root.
+  turbopack: {
+    root: path.join(__dirname),
+  },
   images: {
     remotePatterns: [
       {
@@ -8,6 +13,30 @@ const nextConfig: NextConfig = {
         hostname: "hkjevuxrxjhaafwyudsp.supabase.co",
       },
     ],
+  },
+  async redirects() {
+    return [
+      {
+        source: "/knowledge",
+        destination: "/library",
+        permanent: true,
+      },
+      {
+        source: "/knowledge/:id",
+        destination: "/library/:id",
+        permanent: true,
+      },
+      {
+        source: "/lists",
+        destination: "/library",
+        permanent: true,
+      },
+      {
+        source: "/lists/:id",
+        destination: "/library/:id",
+        permanent: true,
+      },
+    ];
   },
   async rewrites() {
     return [

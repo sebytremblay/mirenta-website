@@ -7,9 +7,10 @@ import Link from "next/link"
 import Image from "next/image"
 
 export default async function Signup(props: {
-  searchParams: Promise<Message>
+  searchParams: Promise<Message & { website?: string }>
 }) {
   const searchParams = await props.searchParams
+  const website = searchParams.website
   if ("message" in searchParams) {
     return (
       <div className="flex h-screen w-full flex-1 items-center justify-center gap-2 p-4 sm:max-w-md">
@@ -50,6 +51,7 @@ export default async function Signup(props: {
         <OrDivider /> */}
 
         <form action={signUpAction} className="space-y-6">
+          {website && <input type="hidden" name="website" value={website} />}
           <div>
             <Label htmlFor="email" className="mb-1 block text-sm font-medium">
               Email address

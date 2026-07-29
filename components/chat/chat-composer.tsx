@@ -1,6 +1,10 @@
 "use client"
 
-import { useState, type FormEvent, type KeyboardEvent } from "react"
+import {
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+} from "react"
 import { Loader2Icon, SendIcon, SquareIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
@@ -15,7 +19,6 @@ export function ChatComposer({
   onCancel,
   autoFocus = false,
   disabled = false,
-  isSubmitting = false,
   isStreaming = false,
 }: {
   className?: string
@@ -25,19 +28,24 @@ export function ChatComposer({
   onCancel?: () => void | Promise<void>
   autoFocus?: boolean
   disabled?: boolean
-  isSubmitting?: boolean
   isStreaming?: boolean
 }) {
   const [value, setValue] = useState("")
+  const [submitting, setSubmitting] = useState(false)
 
-  const busy = disabled || isSubmitting
-  const canSend = Boolean(value.trim()) && !busy
+  const busy = disabled || submitting
 
   async function submit(text: string) {
     const trimmed = text.trim()
-    if (!trimmed || busy) return
+    if (!trimmed || busy || isStreaming) return
+
+    setSubmitting(true)
     setValue("")
-    await onSubmit(trimmed)
+    try {
+      await onSubmit(trimmed)
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -96,14 +104,14 @@ export function ChatComposer({
           type="submit"
           size="icon-sm"
           variant="ghost"
-          disabled={!canSend}
+          disabled={!value.trim() || busy}
           className={cn(
             "absolute right-2.5 size-8 text-muted-foreground hover:text-foreground",
             rounded === "full" ? "bottom-2" : "bottom-2.5"
           )}
           aria-label="Send message"
         >
-          {isSubmitting ? (
+          {busy ? (
             <Loader2Icon className="size-4 animate-spin" />
           ) : (
             <SendIcon className="size-4" />

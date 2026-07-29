@@ -28,16 +28,15 @@ app/
   page.tsx, changelog/, privacy-policy/   # public marketing site
   (auth-pages)/         # sign-in, sign-up, forgot-password
   auth/callback/         # OAuth / email-link code exchange (the one Route Handler)
-  onboarding/             # name → company → website → ready
-  (dashboard)/            # contacts, contacts/[id], knowledge, knowledge/[id]
+  (dashboard)/            # chat, library, settings
 components/
-  auth/, contacts/, knowledge/, landing/    # feature-grouped components
-  shared/                                     # app-sidebar, theme-provider
-  ui/                                          # shadcn/radix-ui primitives
+  auth/, chat/, landing/, file-viewer/    # feature-grouped components
+  shared/                                   # app-sidebar, theme-provider
+  ui/                                        # shadcn/radix-ui primitives
 lib/
-  auth/actions.ts, contacts/actions.ts, knowledge/actions.ts   # Server Actions
-  api/{client,auth,org,organizations,profiles,contacts,knowledge}.ts  # Mirenta API
-  supabase/{client,server,proxy}.ts            # Supabase Auth clients
+  auth/actions.ts          # Server Actions (auth + onboarding) — only when UI writes exist
+  api/{client,auth,org,organizations,profiles,knowledge,lists}.ts  # Mirenta API HTTP client
+  supabase/{client,server,proxy}.ts          # Supabase Auth clients
   posthog-server.ts, utils.ts, reveal.tsx, changelog.ts
 docs/
   *.md                     # architecture, database, auth, config, observability
@@ -47,7 +46,7 @@ typings/index.d.ts          # hand-maintained `models` namespace mirroring API s
 
 ## Project Overview
 
-This repo is the Next.js frontend for Mirenta, a platform for long-running agents that pursue an org-defined outcome over days to weeks (property management is the current beachhead — renter-showing scheduling — but the product is vertical-agnostic). **Supabase Auth** owns identity/sessions. **Product data** (orgs, contacts, knowledge, timeline) is served by the Mirenta API (`MIRENTA_API_BASE_URL` + `MIRENTA_API_PREFIX`) with the caller's Supabase JWT as Bearer. Server Actions wrap those HTTP calls — do not add `app/api/*` routes for product mutations. The outreach agent lives in mirenta-backend. See `docs/architecture.md`.
+This repo is the Next.js frontend for Mirenta, a platform for long-running agents that pursue an org-defined outcome over days to weeks (property management is the current beachhead — renter-showing scheduling — but the product is vertical-agnostic). **Supabase Auth** owns identity/sessions. **Product data** (orgs, profiles, knowledge, lists, chat) is served by the Mirenta API (`MIRENTA_API_BASE_URL` + `MIRENTA_API_PREFIX`) with the caller's Supabase JWT as Bearer. Server Actions wrap those HTTP calls for UI writes — do not add `app/api/*` routes for product mutations. The outreach agent lives in mirenta-backend. See `docs/architecture.md`.
 
 ## Quick Reference: Critical Rules
 
@@ -58,7 +57,10 @@ This repo is the Next.js frontend for Mirenta, a platform for long-running agent
 ### Data flow rules
 - **Auth** uses `lib/supabase/server.ts` (cookies + `getUser` / `getSession`).
 - **Product reads/writes** use `lib/api/*` with `requireAccessToken()` and `getPrimaryOrgId()` (`GET /organizations`). Never stash `org_id` in the JWT.
-- **Writes** happen via Server Actions in `lib/<feature>/actions.ts` that call the API — never via a new `app/api/*` route. This repo has exactly one Route Handler (`app/auth/callback/route.ts`).
+- **Two layers, different jobs:**
+  - `lib/api/*` — thin HTTP client (token in, typed data out). Used by Server Components for **reads** and by actions for **writes**. No FormData, redirects, PostHog, or `revalidatePath`.
+  - `lib/<feature>/actions.ts` — Server Actions for **UI mutations only**. Validate input, call `lib/api/*`, then analytics / `revalidatePath` / redirect. Create this file when a feature has forms/buttons that write — do not add empty stubs.
+- **Writes** happen via those Server Actions — never via a new `app/api/*` route. This repo has exactly one Route Handler (`app/auth/callback/route.ts`).
 - No client-side data-fetching library (no SWR/React Query). Sync with `revalidatePath` or `router.refresh()`.
 
 ### Authorization rules
@@ -87,7 +89,7 @@ This repo is the Next.js frontend for Mirenta, a platform for long-running agent
 
 ### Error handling
 - Auth/onboarding Server Actions communicate failure via `encodedRedirect("error", path, message)`.
-- Contacts/knowledge actions return `{ error: string | null }` for dialogs. API failures surface via `ApiError` from `lib/api/client.ts`.
+- Dialog/form mutations return `{ error: string | null }`. API failures surface via `ApiError` from `lib/api/client.ts`.
 
 ## Authentication & Security
 
@@ -120,7 +122,7 @@ This repo is the Next.js frontend for Mirenta, a platform for long-running agent
 
 1. Reads belong in Server Components; writes belong in Server Actions — never add a new `app/api/*` route.
 2. Never re-implement authorization in application code; trust the API + RLS.
-3. Product data goes through `lib/api/*` with Bearer tokens — not direct PostgREST for contacts/knowledge/orgs/profiles.
+3. Product data goes through `lib/api/*` with Bearer tokens — not direct PostgREST for orgs/profiles/knowledge/lists.
 4. Every server-side PostHog capture follows `identify`/`capture` → `await shutdown()`.
 5. Add new UI primitives via `npx shadcn add`, not hand-written components.
 6. Keep `typings/index.d.ts` in sync with Mirenta API response shapes.
@@ -134,6 +136,8 @@ This repo is the Next.js frontend for Mirenta, a platform for long-running agent
 - ❌ Adding an `app/api/*` route instead of a Server Action
 - ❌ Querying product tables via Supabase JS instead of the Mirenta API
 - ❌ Stashing `org_id` in JWT metadata as the source of truth
+- ❌ Empty `lib/<feature>/actions.ts` stubs, or Server Actions that `fetch` the API directly (skipping `lib/api/*`)
+- ❌ Putting FormData parsing, redirects, or PostHog inside `lib/api/*`
 - ❌ Forgetting `await posthog.shutdown()` after a server-side capture
 - ❌ Hand-rolling a UI primitive instead of using the shadcn CLI
 - ❌ Assuming `middleware.ts` is the right filename — it's `proxy.ts`

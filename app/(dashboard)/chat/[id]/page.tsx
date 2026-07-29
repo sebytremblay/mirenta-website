@@ -1,8 +1,8 @@
 import { notFound, redirect } from "next/navigation"
 
 import { ChatConversation } from "@/components/chat/chat-conversation"
-import { ApiError } from "@/lib/api/client"
 import { requireAccessToken } from "@/lib/api/auth"
+import { ApiError } from "@/lib/api/client"
 import { getConversation } from "@/lib/api/conversations"
 import { listMessages } from "@/lib/api/messages"
 import { getPrimaryOrgId } from "@/lib/api/org"
@@ -15,7 +15,10 @@ export default async function ChatConversationPage({
   const { id } = await params
   const { accessToken } = await requireAccessToken()
   const orgId = await getPrimaryOrgId(accessToken)
-  if (!orgId) redirect("/onboarding/name")
+
+  if (!orgId) {
+    redirect("/chat")
+  }
 
   let conversation: models.IConversation
   let messages: models.IMessage[]
@@ -32,8 +35,12 @@ export default async function ChatConversationPage({
     throw error
   }
 
+  if (conversation.organization_id !== orgId || conversation.deleted_at) {
+    notFound()
+  }
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex h-full min-h-0 flex-1 flex-col overflow-hidden">
       <ChatConversation
         key={conversation.id}
         conversation={conversation}

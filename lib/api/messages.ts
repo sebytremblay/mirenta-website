@@ -14,7 +14,7 @@ export async function createMessage(
   accessToken: string,
   conversationId: string,
   body: {
-    content: string | models.MessagePart[]
+    content: string
     parent_message_id?: string | null
   }
 ): Promise<models.IMessage> {
