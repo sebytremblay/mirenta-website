@@ -9,7 +9,7 @@ import {
   sendMessageAction,
 } from "@/lib/chat/actions"
 import {
-  displayMessages,
+  buildTranscript,
   isInFlight,
   messageText,
 } from "@/lib/chat/active-path"
@@ -86,14 +86,17 @@ export function ChatConversation({
     setMessages(initialMessages)
   }
 
-  const visibleMessages = useMemo(
-    () => displayMessages(messages, conversation.current_leaf_message_id),
+  const transcript = useMemo(
+    () => buildTranscript(messages, conversation.current_leaf_message_id),
     [messages, conversation.current_leaf_message_id]
   )
 
-  const streamingMessage = visibleMessages.find(
+  // Prefer the real in-flight assistant row (not the synthetic steps placeholder).
+  const streamingMessage = messages.find(
     (message) =>
-      message.role === "assistant" && isInFlight(message.status)
+      message.role === "assistant" &&
+      isInFlight(message.status) &&
+      !message.id.startsWith("optimistic-")
   )
 
   useEffect(() => {
@@ -138,13 +141,32 @@ export function ChatConversation({
             return next
           })
 
-          // Inserts bump `current_leaf_message_id` via DB trigger.
+          // Inserts bump `current_leaf_message_id` via DB trigger. Skip
+          // intermediate tool / tool-call-only rows so the streaming answer
+          // leaf (and its step timeline) stay visible until conversations
+          // Realtime confirms the new leaf.
           if (payload.eventType === "INSERT") {
-            setConversation((current) => ({
-              ...current,
-              current_leaf_message_id: row.id,
-              last_message_at: row.created_at,
-            }))
+            const isIntermediate =
+              row.role === "tool" ||
+              (row.role === "assistant" &&
+                Array.isArray(row.content) &&
+                row.content.some(
+                  (part) =>
+                    part &&
+                    typeof part === "object" &&
+                    "type" in part &&
+                    part.type === "tool_call"
+                ) &&
+                !messageText(row).trim() &&
+                !isInFlight(row.status))
+
+            if (!isIntermediate) {
+              setConversation((current) => ({
+                ...current,
+                current_leaf_message_id: row.id,
+                last_message_at: row.created_at,
+              }))
+            }
           }
         }
       )
@@ -224,7 +246,7 @@ export function ChatConversation({
       </header>
 
       <div className="relative min-h-0 flex-1 overflow-hidden">
-        <ChatThread messages={visibleMessages} className="absolute inset-0" />
+        <ChatThread items={transcript} className="absolute inset-0" />
       </div>
 
       <div className="shrink-0 bg-background px-4 pt-3 pb-4">

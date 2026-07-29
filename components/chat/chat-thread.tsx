@@ -4,6 +4,7 @@ import type { Components } from "react-markdown"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 
+import { AgentSteps } from "@/components/chat/agent-steps"
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
 import { Marker, MarkerContent } from "@/components/ui/marker"
 import {
@@ -18,7 +19,12 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from "@/components/ui/message-scroller"
-import { isInFlight, messageText } from "@/lib/chat/active-path"
+import {
+  isInFlight,
+  messageText,
+  type AgentStep,
+  type TranscriptItem,
+} from "@/lib/chat/active-path"
 import { cn } from "@/lib/utils"
 
 function formatMarkerTime(iso: string): string {
@@ -128,7 +134,23 @@ function ChatMarkdown({
   )
 }
 
-function AssistantBody({ message }: { message: models.IMessage }) {
+function ThinkingDots() {
+  return (
+    <div className="flex items-center gap-1 py-1" aria-label="Thinking">
+      <span className="size-1.5 animate-pulse rounded-full bg-muted-foreground/70" />
+      <span className="size-1.5 animate-pulse rounded-full bg-muted-foreground/70 [animation-delay:150ms]" />
+      <span className="size-1.5 animate-pulse rounded-full bg-muted-foreground/70 [animation-delay:300ms]" />
+    </div>
+  )
+}
+
+function AssistantBody({
+  message,
+  steps,
+}: {
+  message: models.IMessage
+  steps: AgentStep[]
+}) {
   const text = messageText(message)
   const streaming = isInFlight(message.status)
 
@@ -140,48 +162,59 @@ function AssistantBody({ message }: { message: models.IMessage }) {
         ? String(message.error.message)
         : "Something went wrong generating a response."
     return (
-      <p className="text-[15px] leading-relaxed text-destructive">{detail}</p>
+      <div className="flex flex-col gap-2.5">
+        <AgentSteps steps={steps} />
+        <p className="text-[15px] leading-relaxed text-destructive">{detail}</p>
+      </div>
     )
   }
 
   if (message.status === "cancelled" && !text.trim()) {
     return (
-      <p className="text-[15px] leading-relaxed text-muted-foreground">
-        Generation stopped.
-      </p>
+      <div className="flex flex-col gap-2.5">
+        <AgentSteps steps={steps} />
+        <p className="text-[15px] leading-relaxed text-muted-foreground">
+          Generation stopped.
+        </p>
+      </div>
     )
   }
 
   if (!text.trim() && streaming) {
     return (
-      <div className="flex items-center gap-1 py-1" aria-label="Thinking">
-        <span className="size-1.5 animate-pulse rounded-full bg-muted-foreground/70" />
-        <span className="size-1.5 animate-pulse rounded-full bg-muted-foreground/70 [animation-delay:150ms]" />
-        <span className="size-1.5 animate-pulse rounded-full bg-muted-foreground/70 [animation-delay:300ms]" />
+      <div className="flex flex-col gap-2.5">
+        <AgentSteps steps={steps} />
+        {/* Steps already communicate progress; keep dots only when none yet. */}
+        {steps.length === 0 ? <ThinkingDots /> : null}
       </div>
     )
   }
 
   return (
-    <div
-      className={cn(
-        streaming &&
-          "[&>*:last-child]:after:ml-0.5 [&>*:last-child]:after:inline-block [&>*:last-child]:after:animate-pulse [&>*:last-child]:after:content-['▍']"
-      )}
-    >
-      <ChatMarkdown text={text} />
+    <div className="flex flex-col gap-2.5">
+      <AgentSteps steps={steps} />
+      {text.trim() ? (
+        <div
+          className={cn(
+            streaming &&
+              "[&>*:last-child]:after:ml-0.5 [&>*:last-child]:after:inline-block [&>*:last-child]:after:animate-pulse [&>*:last-child]:after:content-['▍']"
+          )}
+        >
+          <ChatMarkdown text={text} />
+        </div>
+      ) : null}
     </div>
   )
 }
 
 export function ChatThread({
-  messages,
+  items,
   className,
 }: {
-  messages: models.IMessage[]
+  items: TranscriptItem[]
   className?: string
 }) {
-  const firstTimestamp = messages[0]?.created_at
+  const firstTimestamp = items[0]?.message.created_at
 
   return (
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
@@ -196,8 +229,9 @@ export function ChatThread({
               </MessageScrollerItem>
             ) : null}
 
-            {messages.map((message) => {
-              const isUser = message.role === "user"
+            {items.map((item) => {
+              const message = item.message
+              const isUser = item.type === "user"
               const text = messageText(message)
 
               return (
@@ -213,7 +247,10 @@ export function ChatThread({
                       ) : (
                         <Bubble variant="ghost" align="start" className="max-w-full">
                           <BubbleContent>
-                            <AssistantBody message={message} />
+                            <AssistantBody
+                              message={message}
+                              steps={item.steps}
+                            />
                           </BubbleContent>
                         </Bubble>
                       )}

@@ -25,28 +25,208 @@ export function messageText(message: models.IMessage): string {
     .join("\n")
 }
 
+export function isInFlight(status: models.MessageStatus): boolean {
+  return status === "pending" || status === "streaming"
+}
+
+function toolCallParts(
+  message: models.IMessage
+): models.IMessageToolCallPart[] {
+  return message.content.filter(
+    (part): part is models.IMessageToolCallPart => part.type === "tool_call"
+  )
+}
+
+function toolResultParts(
+  message: models.IMessage
+): models.IMessageToolResultPart[] {
+  return message.content.filter(
+    (part): part is models.IMessageToolResultPart => part.type === "tool_result"
+  )
+}
+
+/** Friendly copy for known tools; falls back to a humanized name. */
+export function toolStepLabel(name: string, done = false): string {
+  const known: Record<string, { running: string; done: string }> = {
+    search_knowledge: {
+      running: "Searching knowledge…",
+      done: "Searched knowledge",
+    },
+    web_search: {
+      running: "Searching the web…",
+      done: "Searched the web",
+    },
+  }
+
+  const entry = known[name]
+  if (entry) return done ? entry.done : entry.running
+
+  const pretty = name
+    .split(/[_-]+/)
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ")
+
+  return done ? pretty || "Tool" : `${pretty || "Tool"}…`
+}
+
+export type AgentStepStatus = "running" | "done" | "error"
+
+export type AgentStep = {
+  id: string
+  name: string
+  label: string
+  status: AgentStepStatus
+  arguments?: models.Json
+  output?: models.Json
+}
+
+export type TranscriptItem =
+  | { type: "user"; message: models.IMessage }
+  | { type: "assistant"; message: models.IMessage; steps: AgentStep[] }
+
+function isAnswerAssistant(message: models.IMessage): boolean {
+  const calls = toolCallParts(message)
+  const text = messageText(message).trim()
+  const inFlight = isInFlight(message.status)
+
+  if (text) return true
+  if (message.status === "error" || message.status === "cancelled") return true
+  // Empty in-flight leaf without tool calls = typing / waiting for tokens.
+  if (inFlight && calls.length === 0) return true
+  return false
+}
+
+function isToolCallOnlyAssistant(message: models.IMessage): boolean {
+  return (
+    message.role === "assistant" &&
+    toolCallParts(message).length > 0 &&
+    !messageText(message).trim() &&
+    !isInFlight(message.status) &&
+    message.status !== "error" &&
+    message.status !== "cancelled"
+  )
+}
+
+function placeholderAssistant(seed: models.IMessage): models.IMessage {
+  const now = new Date().toISOString()
+  return {
+    id: `pending-steps:${seed.id}`,
+    conversation_id: seed.conversation_id,
+    organization_id: seed.organization_id,
+    parent_message_id: seed.id,
+    role: "assistant",
+    author_id: null,
+    content: [],
+    text_content: null,
+    status: "streaming",
+    error: null,
+    model: null,
+    finish_reason: null,
+    prompt_tokens: null,
+    completion_tokens: null,
+    total_tokens: 0,
+    latency_ms: null,
+    metadata: {},
+    created_at: now,
+    updated_at: now,
+    deleted_at: null,
+  }
+}
+
+/**
+ * Active-path transcript for the chat UI: user + assistant answer bubbles,
+ * with tool_call / tool_result rounds attached as live "thinking" steps on
+ * the following answer (or a placeholder while tools are still running).
+ */
+export function buildTranscript(
+  messages: models.IMessage[],
+  leafId: string | null
+): TranscriptItem[] {
+  const path = activePath(messages, leafId)
+  const items: TranscriptItem[] = []
+  let pendingSteps: AgentStep[] = []
+
+  for (const message of path) {
+    if (message.role === "user") {
+      pendingSteps = []
+      items.push({ type: "user", message })
+      continue
+    }
+
+    if (message.role === "tool") {
+      for (const result of toolResultParts(message)) {
+        const existing = pendingSteps.find(
+          (step) => step.id === result.tool_call_id
+        )
+        const status: AgentStepStatus =
+          message.status === "error" ? "error" : "done"
+        if (existing) {
+          existing.status = status
+          existing.output = result.output
+          existing.label = toolStepLabel(existing.name, true)
+        } else {
+          pendingSteps.push({
+            id: result.tool_call_id,
+            name: "tool",
+            label: toolStepLabel("tool", true),
+            status,
+            output: result.output,
+          })
+        }
+      }
+      continue
+    }
+
+    if (message.role !== "assistant") continue
+
+    const calls = toolCallParts(message)
+    for (const call of calls) {
+      const id = call.tool_call_id ?? `${message.id}:${call.name}`
+      if (pendingSteps.some((step) => step.id === id)) continue
+      pendingSteps.push({
+        id,
+        name: call.name,
+        label: toolStepLabel(call.name, false),
+        status: "running",
+        arguments: call.arguments,
+      })
+    }
+
+    if (isToolCallOnlyAssistant(message)) {
+      continue
+    }
+
+    if (isAnswerAssistant(message)) {
+      items.push({
+        type: "assistant",
+        message,
+        steps: pendingSteps,
+      })
+      pendingSteps = []
+    }
+  }
+
+  // Tools landed but the streaming answer leaf is not on this path yet
+  // (brief Realtime gap while the tree reparents). Still show the steps.
+  if (pendingSteps.length > 0) {
+    const seed = path[path.length - 1]
+    if (seed) {
+      items.push({
+        type: "assistant",
+        message: placeholderAssistant(seed),
+        steps: pendingSteps,
+      })
+    }
+  }
+
+  return items
+}
+
 /** Active-path messages suitable for the chat bubble UI. */
 export function displayMessages(
   messages: models.IMessage[],
   leafId: string | null
 ): models.IMessage[] {
-  return activePath(messages, leafId).filter((message) => {
-    if (message.role === "user") return true
-    if (message.role !== "assistant") return false
-
-    const text = messageText(message).trim()
-    if (text) return true
-
-    // Keep empty in-flight assistants so the UI can show a typing state.
-    return (
-      message.status === "pending" ||
-      message.status === "streaming" ||
-      message.status === "error" ||
-      message.status === "cancelled"
-    )
-  })
-}
-
-export function isInFlight(status: models.MessageStatus): boolean {
-  return status === "pending" || status === "streaming"
+  return buildTranscript(messages, leafId).map((item) => item.message)
 }
