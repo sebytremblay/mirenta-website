@@ -68,7 +68,7 @@ export function FileViewerToolbar({
 
   const trail = crumbs?.length
     ? crumbs
-    : [{ label: "Library", href: "/lists" } satisfies FileViewerCrumb]
+    : [{ label: "Library", href: "/library" } satisfies FileViewerCrumb]
 
   return (
     <header

@@ -4,11 +4,9 @@ import Image from "next/image"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import {
-  FileText,
-  LayoutGrid,
+  Library,
   MessageSquare,
   SquarePen,
-  Zap,
 } from "lucide-react"
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
@@ -41,22 +39,10 @@ const navItems = [
     match: (pathname: string) => pathname.startsWith("/chat"),
   },
   {
-    label: "Lists",
-    href: "/lists",
-    icon: FileText,
-    match: (pathname: string) => pathname.startsWith("/lists"),
-  },
-  {
-    label: "Knowledge",
-    href: "/knowledge",
-    icon: LayoutGrid,
-    match: (pathname: string) => pathname.startsWith("/knowledge"),
-  },
-  {
-    label: "Automations",
-    href: "/automations",
-    icon: Zap,
-    match: (pathname: string) => pathname.startsWith("/automations"),
+    label: "Library",
+    href: "/library",
+    icon: Library,
+    match: (pathname: string) => pathname.startsWith("/library"),
   },
 ] as const
 
@@ -84,7 +70,7 @@ export function AppSidebar({
     <TooltipProvider>
     <Sidebar
       collapsible="none"
-      className="w-[60px] border-r border-border bg-background"
+      className="h-svh w-[60px] border-r border-border bg-background"
     >
       <SidebarHeader className="items-center px-0 py-4">
         <Link
@@ -138,7 +124,7 @@ export function AppSidebar({
         </SidebarGroup>
       </SidebarContent>
 
-      <SidebarFooter className="items-center px-0 pb-4">
+      <SidebarFooter className="mt-auto items-center px-0 pb-4">
         <Tooltip>
           <TooltipTrigger asChild>
             <Link href="/settings" aria-label="Account">

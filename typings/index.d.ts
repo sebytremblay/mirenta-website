@@ -92,6 +92,7 @@ declare namespace models {
     name: string;
     slug: string;
     logo_url: string | null;
+    website_url: string | null;
     default_model: string;
     system_prompt: string | null;
     settings: Json;

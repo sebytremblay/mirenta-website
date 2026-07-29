@@ -32,20 +32,18 @@ export async function updateSession(request: NextRequest) {
 
   const { pathname } = request.nextUrl
   const isAuthRoute = ["/sign-in", "/sign-up", "/forgot-password"].includes(pathname)
-  const isOnboarding = pathname.startsWith("/onboarding")
   const isProtected =
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/chat") ||
+    pathname.startsWith("/library") ||
     pathname.startsWith("/lists") ||
     pathname.startsWith("/knowledge") ||
-    pathname.startsWith("/automations") ||
     pathname.startsWith("/settings") ||
     pathname.startsWith("/contacts")
-  const isPublic = pathname === "/" || pathname.startsWith("/auth") || pathname.startsWith("/privacy-policy") || pathname.startsWith("/terms-and-conditions") || pathname.startsWith("/changelog")
 
-  // Not signed in — protect onboarding and dashboard routes
+  // Not signed in — protect dashboard routes
   if (!user) {
-    if (isOnboarding || isProtected) {
+    if (isProtected) {
       const url = request.nextUrl.clone()
       url.pathname = "/sign-in"
       return NextResponse.redirect(url)
@@ -53,16 +51,8 @@ export async function updateSession(request: NextRequest) {
     return supabaseResponse
   }
 
-  // Signed in — check onboarding status from user metadata (no extra DB query)
-  const onboarded = user.user_metadata?.onboarding_completed === true
-
-  if (!onboarded && !isOnboarding && !isPublic) {
-    const url = request.nextUrl.clone()
-    url.pathname = "/onboarding/name"
-    return NextResponse.redirect(url)
-  }
-
-  if (onboarded && (isAuthRoute || isOnboarding)) {
+  // Signed in — auth routes bounce straight to chat, no onboarding gate
+  if (isAuthRoute) {
     const url = request.nextUrl.clone()
     url.pathname = "/chat"
     return NextResponse.redirect(url)

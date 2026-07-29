@@ -15,12 +15,10 @@ export async function getKnowledgeArticle(
   orgId: string,
   articleId: string
 ): Promise<models.IKnowledgeArticle> {
-  const entries = await listKnowledgeArticles(accessToken, orgId)
-  const entry = entries.find((e) => e.id === articleId)
-  if (!entry) {
-    throw new Error("Knowledge article not found")
-  }
-  return entry
+  return apiFetch<models.IKnowledgeArticle>(
+    `/organizations/${orgId}/knowledge/${articleId}`,
+    { accessToken }
+  )
 }
 
 export async function createKnowledgeArticle(

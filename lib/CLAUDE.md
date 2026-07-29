@@ -1,6 +1,11 @@
 # lib/
 
-Router for `lib/`. See `mirenta-website/AGENTS.md` for the data-flow/auth/PostHog rules that govern the subdirectories below (`api/`, `auth/`, `contacts/`, `knowledge/`, `supabase/`).
+Router for `lib/`. See `mirenta-website/AGENTS.md` for the data-flow/auth/PostHog rules that govern the subdirectories below (`api/`, `auth/`, `supabase/`).
+
+## `api/` vs `<feature>/actions.ts`
+
+- **`api/`** — thin Mirenta HTTP client. Server Components call it for reads; Server Actions call it for writes.
+- **`<feature>/actions.ts`** — `"use server"` UI mutation entry points only. Add when a feature has forms/buttons that write; do not create empty stubs. Today only `auth/actions.ts` exists (sign-in/up, onboarding).
 
 ## Loose files in this directory
 
