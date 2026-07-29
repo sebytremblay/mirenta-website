@@ -14,14 +14,7 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from "@/components/ui/message-scroller"
-
-function messageText(message: models.IMessage): string {
-  if (message.text_content) return message.text_content
-  return message.content
-    .filter((part): part is models.IMessageTextPart => part.type === "text")
-    .map((part) => part.text)
-    .join("\n")
-}
+import { isInFlightStatus, messageText } from "@/lib/chat/path"
 
 function formatMarkerTime(iso: string): string {
   const date = new Date(iso)
@@ -30,6 +23,48 @@ function formatMarkerTime(iso: string): string {
     hour: "numeric",
     minute: "2-digit",
   })
+}
+
+function AssistantBody({ message }: { message: models.IMessage }) {
+  const text = messageText(message).trim()
+
+  if (message.status === "error") {
+    const detail =
+      message.error &&
+      typeof message.error === "object" &&
+      "message" in message.error &&
+      message.error.message != null
+        ? String(message.error.message)
+        : "Something went wrong generating a reply."
+    return (
+      <p className="text-[15px] leading-relaxed text-destructive">{detail}</p>
+    )
+  }
+
+  if (!text && isInFlightStatus(message.status)) {
+    return (
+      <p className="text-[15px] leading-relaxed text-muted-foreground">
+        Thinking…
+      </p>
+    )
+  }
+
+  if (!text && message.status === "cancelled") {
+    return (
+      <p className="text-[15px] leading-relaxed text-muted-foreground">
+        Generation stopped.
+      </p>
+    )
+  }
+
+  return (
+    <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-foreground">
+      {text}
+      {isInFlightStatus(message.status) ? (
+        <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse bg-foreground/70 align-middle" />
+      ) : null}
+    </p>
+  )
 }
 
 export function ChatThread({
@@ -69,14 +104,14 @@ export function ChatThread({
                     <MessageContent>
                       {isUser ? (
                         <Bubble variant="muted" align="end" className="max-w-[85%]">
-                          <BubbleContent className="rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed text-foreground">
+                          <BubbleContent className="rounded-2xl px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap text-foreground">
                             {text}
                           </BubbleContent>
                         </Bubble>
                       ) : (
                         <Bubble variant="ghost" align="start" className="max-w-full">
-                          <BubbleContent className="text-[15px] leading-relaxed text-foreground">
-                            {text}
+                          <BubbleContent>
+                            <AssistantBody message={message} />
                           </BubbleContent>
                         </Bubble>
                       )}

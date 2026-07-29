@@ -20,6 +20,7 @@ Thin wrappers around the Mirenta backend HTTP API. Every function here takes `ac
 
 ## Other files → endpoints
 
-- **`contacts.ts`** — `GET /organizations/{orgId}/contacts`, `GET /organizations/{orgId}/contacts/{contactId}`, `POST /organizations/{orgId}/contacts`, `GET /organizations/{orgId}/contacts/{contactId}/timeline`.
+- **`conversations.ts`** — `GET/POST /organizations/{orgId}/conversations`, `GET/PATCH/DELETE /conversations/{id}`.
+- **`messages.ts`** — `GET/POST /conversations/{id}/messages`, `POST /messages/{id}/cancel`. Create returns the streaming assistant row; token deltas arrive via Supabase Realtime on `messages`.
 - **`knowledge.ts`** — `GET /organizations/{orgId}/knowledge`, `POST /organizations/{orgId}/knowledge`, `PATCH /organizations/{orgId}/knowledge/{knowledgeId}`. Note: **there is no `GET /knowledge/{id}` backend route used here** — `getKnowledge()` fetches the *full list* via `listKnowledge` and finds the entry client-side, throwing `"Knowledge entry not found"` if absent. Fine at current scale; will need a real single-entry endpoint if the knowledge list grows.
 - **`profiles.ts`** — `GET /profiles/me`, `PATCH /profiles/me`.

@@ -47,6 +47,7 @@ declare namespace models {
     type: "tool_call";
     name: string;
     arguments: Json;
+    tool_call_id: string;
   }
 
   interface IMessageToolResultPart {

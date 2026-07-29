@@ -1,8 +1,7 @@
 "use client"
 
-import { useRouter } from "next/navigation"
 import { useState, type FormEvent, type KeyboardEvent } from "react"
-import { SendIcon } from "lucide-react"
+import { Loader2Icon, SendIcon, SquareIcon } from "lucide-react"
 
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
@@ -13,41 +12,43 @@ export function ChatComposer({
   placeholder = "Ask me anything...",
   rounded = "xl",
   onSubmit,
+  onCancel,
   autoFocus = false,
+  disabled = false,
+  isSubmitting = false,
+  isStreaming = false,
 }: {
   className?: string
   placeholder?: string
   rounded?: "xl" | "full"
-  onSubmit?: (value: string) => void
+  onSubmit: (value: string) => void | Promise<void>
+  onCancel?: () => void | Promise<void>
   autoFocus?: boolean
+  disabled?: boolean
+  isSubmitting?: boolean
+  isStreaming?: boolean
 }) {
-  const router = useRouter()
   const [value, setValue] = useState("")
 
-  function submit(text: string) {
+  const busy = disabled || isSubmitting
+  const canSend = Boolean(value.trim()) && !busy
+
+  async function submit(text: string) {
     const trimmed = text.trim()
-    if (!trimmed) return
-
-    if (onSubmit) {
-      onSubmit(trimmed)
-      setValue("")
-      return
-    }
-
-    const id = crypto.randomUUID()
-    const params = new URLSearchParams({ q: trimmed })
-    router.push(`/chat/${id}?${params.toString()}`)
+    if (!trimmed || busy) return
+    setValue("")
+    await onSubmit(trimmed)
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    submit(value)
+    void submit(value)
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault()
-      submit(value)
+      void submit(value)
     }
   }
 
@@ -66,6 +67,7 @@ export function ChatComposer({
         onKeyDown={handleKeyDown}
         placeholder={placeholder}
         autoFocus={autoFocus}
+        disabled={busy}
         rows={rounded === "full" ? 1 : 4}
         className={cn(
           "min-h-0 resize-none border-0 bg-transparent shadow-none focus-visible:ring-0 md:text-sm",
@@ -75,19 +77,39 @@ export function ChatComposer({
         )}
         aria-label="Message"
       />
-      <Button
-        type="submit"
-        size="icon-sm"
-        variant="ghost"
-        disabled={!value.trim()}
-        className={cn(
-          "absolute right-2.5 size-8 text-muted-foreground hover:text-foreground",
-          rounded === "full" ? "bottom-2" : "bottom-2.5"
-        )}
-        aria-label="Send message"
-      >
-        <SendIcon className="size-4" />
-      </Button>
+      {isStreaming && onCancel ? (
+        <Button
+          type="button"
+          size="icon-sm"
+          variant="ghost"
+          onClick={() => void onCancel()}
+          className={cn(
+            "absolute right-2.5 size-8 text-muted-foreground hover:text-foreground",
+            rounded === "full" ? "bottom-2" : "bottom-2.5"
+          )}
+          aria-label="Stop generating"
+        >
+          <SquareIcon className="size-3.5 fill-current" />
+        </Button>
+      ) : (
+        <Button
+          type="submit"
+          size="icon-sm"
+          variant="ghost"
+          disabled={!canSend}
+          className={cn(
+            "absolute right-2.5 size-8 text-muted-foreground hover:text-foreground",
+            rounded === "full" ? "bottom-2" : "bottom-2.5"
+          )}
+          aria-label="Send message"
+        >
+          {isSubmitting ? (
+            <Loader2Icon className="size-4 animate-spin" />
+          ) : (
+            <SendIcon className="size-4" />
+          )}
+        </Button>
+      )}
     </form>
   )
 }
