@@ -216,16 +216,18 @@ export function ChatConversation({
   }
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-background">
+    <div className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden bg-background">
       <header className="shrink-0 px-6 py-4">
         <h1 className="text-sm font-medium text-muted-foreground">
           {conversation.title || "New chat"}
         </h1>
       </header>
 
-      <ChatThread messages={visibleMessages} className="min-h-0 flex-1" />
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        <ChatThread messages={visibleMessages} className="absolute inset-0" />
+      </div>
 
-      <div className="shrink-0 border-t border-border/60 bg-background px-4 pt-3 pb-6">
+      <div className="shrink-0 bg-background px-4 pt-3 pb-4">
         <div className="mx-auto w-full max-w-2xl">
           {error ? (
             <p className="mb-2 text-center text-xs text-destructive">{error}</p>

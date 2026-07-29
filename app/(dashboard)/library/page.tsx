@@ -7,16 +7,31 @@ import {
   type LibraryRow,
 } from "@/components/library/library-table"
 
-export default async function LibraryPage() {
+export default async function LibraryPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ type?: string }>
+}) {
+  const { type } = await searchParams
+  const filter =
+    type === "list" || type === "knowledge" ? type : null
+
   const { accessToken } = await requireAccessToken()
   const orgId = await getPrimaryOrgId(accessToken)
 
   let items: LibraryRow[] = []
 
   if (orgId) {
+    const shouldLoadLists = filter !== "knowledge"
+    const shouldLoadDocs = filter !== "list"
+
     const [articles, lists] = await Promise.all([
-      listKnowledgeArticles(accessToken, orgId),
-      listLists(accessToken, orgId),
+      shouldLoadDocs
+        ? listKnowledgeArticles(accessToken, orgId)
+        : Promise.resolve([] as models.IKnowledgeArticle[]),
+      shouldLoadLists
+        ? listLists(accessToken, orgId)
+        : Promise.resolve([] as models.IList[]),
     ])
 
     items = [
@@ -44,13 +59,22 @@ export default async function LibraryPage() {
     )
   }
 
+  const title =
+    filter === "list" ? "Lists" : filter === "knowledge" ? "Docs" : "Library"
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex h-12 shrink-0 items-center border-b border-border px-4">
-        <h1 className="text-sm font-medium">Library</h1>
+        <h1 className="text-sm font-medium">{title}</h1>
       </header>
       <div className="min-h-0 flex-1 overflow-auto p-4">
-        <LibraryTable items={items} />
+        <LibraryTable items={items} emptyLabel={
+          filter === "list"
+            ? "No lists yet."
+            : filter === "knowledge"
+              ? "No docs yet."
+              : undefined
+        } />
       </div>
     </div>
   )

@@ -19,13 +19,17 @@ export type LibraryRow = {
   updated_at: string
 }
 
-export function LibraryTable({ items }: { items: LibraryRow[] }) {
+export function LibraryTable({
+  items,
+  emptyLabel = "No library items yet. Lists and knowledge will appear here.",
+}: {
+  items: LibraryRow[]
+  emptyLabel?: string
+}) {
   if (items.length === 0) {
     return (
       <div className="flex flex-1 items-center justify-center p-8">
-        <p className="text-sm text-muted-foreground">
-          No library items yet. Lists and knowledge will appear here.
-        </p>
+        <p className="text-sm text-muted-foreground">{emptyLabel}</p>
       </div>
     )
   }
@@ -44,7 +48,7 @@ export function LibraryTable({ items }: { items: LibraryRow[] }) {
       <TableBody>
         {items.map((item) => {
           const Icon = item.type === "list" ? List : BookOpen
-          const typeLabel = item.type === "list" ? "List" : "Knowledge"
+          const typeLabel = item.type === "list" ? "List" : "Doc"
 
           return (
             <TableRow key={`${item.type}-${item.id}`} className="cursor-pointer">

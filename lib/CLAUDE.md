@@ -5,7 +5,7 @@ Router for `lib/`. See `mirenta-website/AGENTS.md` for the data-flow/auth/PostHo
 ## `api/` vs `<feature>/actions.ts`
 
 - **`api/`** — thin Mirenta HTTP client. Server Components call it for reads; Server Actions call it for writes.
-- **`<feature>/actions.ts`** — `"use server"` UI mutation entry points only. Add when a feature has forms/buttons that write; do not create empty stubs. Today only `auth/actions.ts` exists (sign-in/up, onboarding).
+- **`<feature>/actions.ts`** — `"use server"` UI mutation entry points only. Add when a feature has forms/buttons that write; do not create empty stubs. Today: `auth/actions.ts` (sign-in/up) and `chat/actions.ts` (start/send/cancel).
 
 ## Loose files in this directory
 

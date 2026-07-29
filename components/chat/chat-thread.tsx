@@ -184,10 +184,10 @@ export function ChatThread({
   const firstTimestamp = messages[0]?.created_at
 
   return (
-    <MessageScrollerProvider>
-      <MessageScroller className={className}>
-        <MessageScrollerViewport>
-          <MessageScrollerContent className="mx-auto w-full max-w-2xl gap-4 px-4 py-8">
+    <MessageScrollerProvider autoScroll defaultScrollPosition="end">
+      <MessageScroller className={cn("h-full min-h-0", className)}>
+        <MessageScrollerViewport className="h-full">
+          <MessageScrollerContent className="mx-auto w-full max-w-2xl gap-4 px-4 py-6">
             {firstTimestamp ? (
               <MessageScrollerItem id="marker-start">
                 <Marker className="justify-center text-xs text-muted-foreground">
@@ -196,17 +196,12 @@ export function ChatThread({
               </MessageScrollerItem>
             ) : null}
 
-            {messages.map((message, index) => {
+            {messages.map((message) => {
               const isUser = message.role === "user"
-              const isLast = index === messages.length - 1
               const text = messageText(message)
 
               return (
-                <MessageScrollerItem
-                  key={message.id}
-                  id={message.id}
-                  scrollAnchor={isLast}
-                >
+                <MessageScrollerItem key={message.id} id={message.id}>
                   <Message align={isUser ? "end" : "start"}>
                     <MessageContent>
                       {isUser ? (

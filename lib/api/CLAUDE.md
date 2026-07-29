@@ -22,8 +22,10 @@ Do **not** put FormData parsing, redirects, PostHog, or `revalidatePath` here �
 
 ## Other files → endpoints
 
+- **`conversations.ts`** — `GET|POST /organizations/{orgId}/conversations`, `GET|PATCH|DELETE /conversations/{id}`.
+- **`messages.ts`** — `GET|POST /conversations/{id}/messages`, `POST /messages/{id}/cancel`.
 - **`knowledge.ts`** — `GET /organizations/{orgId}/knowledge`, `GET /organizations/{orgId}/knowledge/{articleId}`, `POST /organizations/{orgId}/knowledge`, `PATCH /organizations/{orgId}/knowledge/{articleId}`.
 - **`lists.ts`** — `GET /organizations/{orgId}/lists`, `POST /organizations/{orgId}/lists`, `GET|PATCH /lists/{listId}`, `GET /lists/{listId}/items`.
 - **`profiles.ts`** — `GET /profiles/me`, `PATCH /profiles/me`.
 
-When a dashboard feature needs mutations from the UI, add `lib/<feature>/actions.ts` that calls these helpers — don't invent a parallel fetch layer.
+When a dashboard feature needs mutations from the UI, add `lib/<feature>/actions.ts` that calls these helpers — don't invent a parallel fetch layer. Chat mutations live in `lib/chat/actions.ts`.
