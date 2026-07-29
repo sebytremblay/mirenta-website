@@ -6,7 +6,7 @@ Do **not** put FormData parsing, redirects, PostHog, or `revalidatePath` here �
 
 ## client.ts — the shared fetch layer
 
-- `getApiRoot()` = `MIRENTA_API_BASE_URL` + `MIRENTA_API_PREFIX` (default `/api` if unset). Both are server-only env vars (no `NEXT_PUBLIC_` prefix) — throws if `MIRENTA_API_BASE_URL` is missing.
+- `getApiRoot()` / `apiUrl(path)` = `MIRENTA_API_BASE_URL` + `MIRENTA_API_PREFIX` (default `/api` if unset). Both are server-only env vars (no `NEXT_PUBLIC_` prefix) — throws if `MIRENTA_API_BASE_URL` is missing.
 - `apiFetch<T>(path, { accessToken, method?, body? })` — sets `Authorization: Bearer <accessToken>`, `Accept: application/json`, and `Content-Type: application/json` only when `body` is present. Always `cache: "no-store"`.
 - Response handling: `204` → returns `undefined as T`. Otherwise reads the body as text and tries `JSON.parse`; on parse failure it falls back to the raw text.
 - `ApiError extends Error` — has a `status: number` field. On a non-OK response, the thrown message is: the backend's `detail` field if the JSON body is an object with a non-null `detail` (FastAPI-style error shape), else the raw text body if non-empty, else `` `Request failed with status ${status}` ``. Callers in `lib/*/actions.ts` catch on `error instanceof ApiError` to get a user-facing message — don't throw a different error type from a new `lib/api/*` function or that pattern breaks.
@@ -23,7 +23,7 @@ Do **not** put FormData parsing, redirects, PostHog, or `revalidatePath` here �
 ## Other files → endpoints
 
 - **`conversations.ts`** — `GET|POST /organizations/{orgId}/conversations`, `GET|PATCH|DELETE /conversations/{id}`.
-- **`messages.ts`** — `GET|POST /conversations/{id}/messages`, `POST /messages/{id}/cancel`.
+- **`messages.ts`** — `GET /conversations/{id}/messages`, `POST /messages/{id}/cancel`. Creating a message streams over SSE via the Route Handler proxy (not `apiFetch`).
 - **`knowledge.ts`** — `GET /organizations/{orgId}/knowledge`, `GET /organizations/{orgId}/knowledge/{articleId}`, `POST /organizations/{orgId}/knowledge`, `PATCH /organizations/{orgId}/knowledge/{articleId}`.
 - **`lists.ts`** — `GET /organizations/{orgId}/lists`, `POST /organizations/{orgId}/lists`, `GET|PATCH /lists/{listId}`, `GET /lists/{listId}/items`.
 - **`profiles.ts`** — `GET /profiles/me`, `PATCH /profiles/me`.

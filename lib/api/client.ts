@@ -17,13 +17,17 @@ function joinUrl(base: string, ...parts: string[]): string {
   return suffix ? `${root}/${suffix}` : root
 }
 
-function getApiRoot(): string {
+export function getApiRoot(): string {
   const base = process.env.MIRENTA_API_BASE_URL
   if (!base) {
     throw new Error("MIRENTA_API_BASE_URL is not set")
   }
   const prefix = process.env.MIRENTA_API_PREFIX ?? "/api"
   return joinUrl(base, prefix)
+}
+
+export function apiUrl(path: string): string {
+  return joinUrl(getApiRoot(), path)
 }
 
 type ApiFetchOptions = {
@@ -36,7 +40,7 @@ export async function apiFetch<T>(
   path: string,
   { accessToken, method = "GET", body }: ApiFetchOptions
 ): Promise<T> {
-  const url = joinUrl(getApiRoot(), path)
+  const url = apiUrl(path)
 
   const headers: HeadersInit = {
     Authorization: `Bearer ${accessToken}`,

@@ -1,0 +1,79 @@
+import { createClient } from "@/lib/supabase/server"
+import { apiUrl } from "@/lib/api/client"
+
+export const runtime = "nodejs"
+export const dynamic = "force-dynamic"
+
+/**
+ * Proxies POST /conversations/{id}/messages as text/event-stream.
+ *
+ * Chat turns stream over SSE (Bearer JWT). The API base URL stays server-only;
+ * the browser talks to this same-origin Route Handler with cookie auth.
+ */
+export async function POST(
+  request: Request,
+  context: { params: Promise<{ id: string }> }
+) {
+  const { id: conversationId } = await context.params
+
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+  if (!user) {
+    return Response.json({ detail: "Unauthorized" }, { status: 401 })
+  }
+
+  const {
+    data: { session },
+  } = await supabase.auth.getSession()
+  const accessToken = session?.access_token
+  if (!accessToken) {
+    return Response.json({ detail: "Unauthorized" }, { status: 401 })
+  }
+
+  let body: unknown
+  try {
+    body = await request.json()
+  } catch {
+    return Response.json({ detail: "Invalid JSON body" }, { status: 400 })
+  }
+
+  const upstream = await fetch(
+    apiUrl(`/conversations/${conversationId}/messages`),
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: "text/event-stream",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+      cache: "no-store",
+      // Client abort should cancel the upstream fetch.
+      signal: request.signal,
+    }
+  )
+
+  if (!upstream.ok || !upstream.body) {
+    const text = await upstream.text().catch(() => "")
+    let detail = text || `Request failed with status ${upstream.status}`
+    try {
+      const parsed = JSON.parse(text) as { detail?: unknown }
+      if (parsed?.detail != null) detail = String(parsed.detail)
+    } catch {
+      /* keep text */
+    }
+    return Response.json({ detail }, { status: upstream.status || 502 })
+  }
+
+  return new Response(upstream.body, {
+    status: upstream.status,
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    },
+  })
+}

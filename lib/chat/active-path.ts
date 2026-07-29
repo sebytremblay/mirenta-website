@@ -217,7 +217,7 @@ export function buildTranscript(
   }
 
   // Tools landed but the streaming answer leaf is not on this path yet
-  // (brief Realtime gap while the tree reparents). Still show the steps.
+  // (brief SSE gap while the tree reparents). Still show the steps.
   if (pendingSteps.length > 0) {
     const seed = path[path.length - 1]
     if (seed) {

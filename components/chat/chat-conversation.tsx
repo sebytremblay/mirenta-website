@@ -1,6 +1,13 @@
 "use client"
 
-import { useEffect, useEffectEvent, useMemo, useRef, useState, useTransition } from "react"
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react"
 
 import { ChatComposer } from "@/components/chat/chat-composer"
 import { ChatThread } from "@/components/chat/chat-thread"
@@ -8,32 +15,20 @@ import { Button } from "@/components/ui/button"
 import { LibraryResourceView } from "@/components/library/library-resource-view"
 import {
   cancelMessageAction,
-  sendMessageAction,
+  revalidateChatAction,
+  trackMessageSentAction,
 } from "@/lib/chat/actions"
-import {
-  buildTranscript,
-  isInFlight,
-  messageText,
-} from "@/lib/chat/active-path"
+import { buildTranscript, isInFlight } from "@/lib/chat/active-path"
+import type { ChatSseState } from "@/lib/chat/apply-sse-event"
 import {
   createdLibraryResourcesFromTranscript,
   type CreatedLibraryResource,
 } from "@/lib/chat/created-resources"
+import { PENDING_CHAT_MESSAGE_KEY } from "@/lib/chat/pending-message"
+import { streamChatMessage } from "@/lib/chat/stream-message"
 import { loadLibraryResourceAction } from "@/lib/library/actions"
 import type { LibraryResourcePayload } from "@/lib/library/resource"
-import { createClient } from "@/lib/supabase/client"
 import { cn } from "@/lib/utils"
-
-function upsertMessage(
-  messages: models.IMessage[],
-  next: models.IMessage
-): models.IMessage[] {
-  const index = messages.findIndex((message) => message.id === next.id)
-  if (index === -1) return [...messages, next]
-  const copy = [...messages]
-  copy[index] = next
-  return copy
-}
 
 function optimisticUserMessage(
   conversationId: string,
@@ -80,6 +75,7 @@ export function ChatConversation({
   const [conversation, setConversation] = useState(initialConversation)
   const [messages, setMessages] = useState(initialMessages)
   const [error, setError] = useState<string | null>(null)
+  const [isStreaming, setIsStreaming] = useState(false)
   const [isPending, startTransition] = useTransition()
   const [isPanelPending, startPanelTransition] = useTransition()
   const [panelResource, setPanelResource] =
@@ -87,11 +83,21 @@ export function ChatConversation({
   const [panelError, setPanelError] = useState<string | null>(null)
   const [activeResourceId, setActiveResourceId] = useState<string | null>(null)
   const optimisticIdRef = useRef<string | null>(null)
+  const streamAbortRef = useRef<AbortController | null>(null)
+  const trackedAssistantRef = useRef<string | null>(null)
+  const pendingKickoffRef = useRef(false)
+  const conversationRef = useRef(conversation)
+  const messagesRef = useRef(messages)
   const seenResourceKeysRef = useRef<Set<string> | null>(null)
   const [serverSnapshot, setServerSnapshot] = useState({
     conversation: initialConversation,
     messages: initialMessages,
   })
+
+  useEffect(() => {
+    conversationRef.current = conversation
+    messagesRef.current = messages
+  }, [conversation, messages])
 
   if (
     initialConversation !== serverSnapshot.conversation ||
@@ -101,8 +107,11 @@ export function ChatConversation({
       conversation: initialConversation,
       messages: initialMessages,
     })
-    setConversation(initialConversation)
-    setMessages(initialMessages)
+    // Don't clobber an in-flight SSE turn when RSC refreshes.
+    if (!isStreaming) {
+      setConversation(initialConversation)
+      setMessages(initialMessages)
+    }
   }
 
   const transcript = useMemo(
@@ -167,130 +176,114 @@ export function ChatConversation({
     }
   }, [createdResources])
 
-  useEffect(() => {
-    const supabase = createClient()
-    const channel = supabase
-      .channel(`chat:${conversation.id}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "messages",
-          filter: `conversation_id=eq.${conversation.id}`,
-        },
-        (payload) => {
-          if (payload.eventType === "DELETE") {
-            const oldRow = payload.old as { id?: string } | null
-            if (!oldRow?.id) return
-            setMessages((current) =>
-              current.filter((message) => message.id !== oldRow.id)
-            )
-            return
-          }
+  async function startStream(value: string) {
+    if (streamAbortRef.current) return
 
-          const row = payload.new as models.IMessage | null
-          if (!row?.id) return
-
-          setMessages((current) => {
-            let next = upsertMessage(current, row)
-
-            // Drop the optimistic user bubble once the real user row arrives.
-            if (
-              row.role === "user" &&
-              optimisticIdRef.current &&
-              messageText(row).trim()
-            ) {
-              const optimisticId = optimisticIdRef.current
-              next = next.filter((message) => message.id !== optimisticId)
-              optimisticIdRef.current = null
-            }
-
-            return next
-          })
-
-          // Inserts bump `current_leaf_message_id` via DB trigger. Skip
-          // intermediate tool / tool-call-only rows so the streaming answer
-          // leaf (and its step timeline) stay visible until conversations
-          // Realtime confirms the new leaf.
-          if (payload.eventType === "INSERT") {
-            const isIntermediate =
-              row.role === "tool" ||
-              (row.role === "assistant" &&
-                Array.isArray(row.content) &&
-                row.content.some(
-                  (part) =>
-                    part &&
-                    typeof part === "object" &&
-                    "type" in part &&
-                    part.type === "tool_call"
-                ) &&
-                !messageText(row).trim() &&
-                !isInFlight(row.status))
-
-            if (!isIntermediate) {
-              setConversation((current) => ({
-                ...current,
-                current_leaf_message_id: row.id,
-                last_message_at: row.created_at,
-              }))
-            }
-          }
-        }
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "conversations",
-          filter: `id=eq.${conversation.id}`,
-        },
-        (payload) => {
-          const row = payload.new as models.IConversation | null
-          if (!row?.id) return
-          setConversation(row)
-        }
-      )
-      .subscribe()
-
-    return () => {
-      void supabase.removeChannel(channel)
-    }
-  }, [conversation.id])
-
-  function handleSubmit(value: string) {
     setError(null)
-    const parentId = conversation.current_leaf_message_id
+    const currentConversation = conversationRef.current
+    const parentId = currentConversation.current_leaf_message_id
     const optimistic = optimisticUserMessage(
-      conversation.id,
-      conversation.organization_id,
+      currentConversation.id,
+      currentConversation.organization_id,
       value,
       parentId
     )
     optimisticIdRef.current = optimistic.id
-    setMessages((current) => [...current, optimistic])
+    const withOptimistic = [...messagesRef.current, optimistic]
+    setMessages(withOptimistic)
+    setIsStreaming(true)
 
-    startTransition(async () => {
-      const result = await sendMessageAction(conversation.id, value)
-      if (result.error) {
-        setError(result.error)
-        setMessages((current) =>
-          current.filter((message) => message.id !== optimistic.id)
-        )
-        optimisticIdRef.current = null
-        return
-      }
+    const abort = new AbortController()
+    streamAbortRef.current = abort
+    trackedAssistantRef.current = null
 
-      if (result.messages) setMessages(result.messages)
-      if (result.conversation) setConversation(result.conversation)
+    const initial: ChatSseState = {
+      conversation: currentConversation,
+      messages: withOptimistic,
+      error: null,
+      finished: false,
+      assistantMessageId: null,
+    }
+
+    try {
+      const finalState = await streamChatMessage(
+        currentConversation.id,
+        value,
+        initial,
+        {
+          signal: abort.signal,
+          optimisticUserId: optimistic.id,
+          onState: (next) => {
+            setConversation(next.conversation)
+            setMessages(next.messages)
+            if (next.error) setError(next.error)
+
+            if (
+              next.assistantMessageId &&
+              trackedAssistantRef.current !== next.assistantMessageId
+            ) {
+              trackedAssistantRef.current = next.assistantMessageId
+              void trackMessageSentAction(
+                currentConversation.id,
+                next.assistantMessageId
+              )
+            }
+          },
+        }
+      )
+
+      setConversation(finalState.conversation)
+      setMessages(finalState.messages)
+      if (finalState.error) setError(finalState.error)
+      void revalidateChatAction(currentConversation.id)
+    } finally {
       optimisticIdRef.current = null
-    })
+      streamAbortRef.current = null
+      setIsStreaming(false)
+    }
+  }
+
+  const kickoffPendingMessage = useEffectEvent((pending: string) => {
+    void startStream(pending)
+  })
+
+  // First message from /chat welcome: hand off via sessionStorage, then stream.
+  useEffect(() => {
+    if (pendingKickoffRef.current) return
+    if (initialMessages.length > 0) return
+
+    let pending: string | null = null
+    try {
+      pending = sessionStorage.getItem(
+        PENDING_CHAT_MESSAGE_KEY(conversation.id)
+      )
+      if (pending) {
+        sessionStorage.removeItem(PENDING_CHAT_MESSAGE_KEY(conversation.id))
+      }
+    } catch {
+      pending = null
+    }
+
+    if (!pending?.trim()) return
+    pendingKickoffRef.current = true
+    kickoffPendingMessage(pending.trim())
+  }, [conversation.id, initialMessages.length])
+
+  useEffect(() => {
+    return () => {
+      streamAbortRef.current?.abort()
+    }
+  }, [])
+
+  function handleSubmit(value: string) {
+    void startStream(value)
   }
 
   function handleCancel() {
     if (!streamingMessage) return
     setError(null)
+    // Prefer explicit cancel endpoint so the backend marks the row cancelled;
+    // aborting the fetch alone does not cancel the turn (API keeps going).
     startTransition(async () => {
       const result = await cancelMessageAction(
         streamingMessage.id,
@@ -306,6 +299,7 @@ export function ChatConversation({
   }
 
   const showPanel = Boolean(panelResource) || isPanelPending || Boolean(panelError)
+  const composerBusy = isStreaming || isPending
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-row overflow-hidden bg-background">
@@ -340,8 +334,8 @@ export function ChatConversation({
               placeholder="Ask me anything"
               onSubmit={handleSubmit}
               onCancel={handleCancel}
-              disabled={isPending}
-              isStreaming={Boolean(streamingMessage)}
+              disabled={composerBusy}
+              isStreaming={Boolean(streamingMessage) || isStreaming}
             />
           </div>
         </div>

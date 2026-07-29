@@ -10,24 +10,10 @@ export async function listMessages(
   )
 }
 
-export async function createMessage(
-  accessToken: string,
-  conversationId: string,
-  body: {
-    content: string
-    parent_message_id?: string | null
-  }
-): Promise<models.IMessage> {
-  return apiFetch<models.IMessage>(
-    `/conversations/${conversationId}/messages`,
-    {
-      accessToken,
-      method: "POST",
-      body,
-    }
-  )
-}
-
+/**
+ * Cancel an in-flight assistant message.
+ * Creating messages streams over SSE via `app/api/conversations/[id]/messages`.
+ */
 export async function cancelMessage(
   accessToken: string,
   messageId: string

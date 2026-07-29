@@ -27,7 +27,8 @@ There's no Makefile here — these are the only project commands; there is no se
 app/
   page.tsx, changelog/, privacy-policy/   # public marketing site
   (auth-pages)/         # sign-in, sign-up, forgot-password
-  auth/callback/         # OAuth / email-link code exchange (the one Route Handler)
+  auth/callback/         # OAuth / email-link code exchange
+  api/conversations/[id]/messages/  # SSE proxy for chat turns (only product stream Route Handler)
   (dashboard)/            # chat, library, settings
 components/
   auth/, chat/, landing/, file-viewer/    # feature-grouped components
@@ -36,6 +37,7 @@ components/
 lib/
   auth/actions.ts          # Server Actions (auth + onboarding) — only when UI writes exist
   api/{client,auth,org,organizations,profiles,knowledge,lists}.ts  # Mirenta API HTTP client
+  chat/{actions,sse,stream-message,apply-sse-event,...}.ts
   supabase/{client,server,proxy}.ts          # Supabase Auth clients
   posthog-server.ts, utils.ts, reveal.tsx, changelog.ts
 docs/
@@ -46,7 +48,7 @@ typings/index.d.ts          # hand-maintained `models` namespace mirroring API s
 
 ## Project Overview
 
-This repo is the Next.js frontend for Mirenta, a platform for long-running agents that pursue an org-defined outcome over days to weeks (property management is the current beachhead — renter-showing scheduling — but the product is vertical-agnostic). **Supabase Auth** owns identity/sessions. **Product data** (orgs, profiles, knowledge, lists, chat) is served by the Mirenta API (`MIRENTA_API_BASE_URL` + `MIRENTA_API_PREFIX`) with the caller's Supabase JWT as Bearer. Server Actions wrap those HTTP calls for UI writes — do not add `app/api/*` routes for product mutations. The outreach agent lives in mirenta-backend. See `docs/architecture.md`.
+This repo is the Next.js frontend for Mirenta, a platform for long-running agents that pursue an org-defined outcome over days to weeks (property management is the current beachhead — renter-showing scheduling — but the product is vertical-agnostic). **Supabase Auth** owns identity/sessions. **Product data** (orgs, profiles, knowledge, lists, chat) is served by the Mirenta API (`MIRENTA_API_BASE_URL` + `MIRENTA_API_PREFIX`) with the caller's Supabase JWT as Bearer. Server Actions wrap those HTTP calls for UI writes — do not add `app/api/*` routes for ordinary product mutations. **Chat token delivery** is the exception: `POST /api/conversations/{id}/messages` proxies `text/event-stream` from the Mirenta API (Realtime is not used). The outreach agent lives in mirenta-backend. See `docs/architecture.md`.
 
 ## Quick Reference: Critical Rules
 
@@ -60,8 +62,8 @@ This repo is the Next.js frontend for Mirenta, a platform for long-running agent
 - **Two layers, different jobs:**
   - `lib/api/*` — thin HTTP client (token in, typed data out). Used by Server Components for **reads** and by actions for **writes**. No FormData, redirects, PostHog, or `revalidatePath`.
   - `lib/<feature>/actions.ts` — Server Actions for **UI mutations only**. Validate input, call `lib/api/*`, then analytics / `revalidatePath` / redirect. Create this file when a feature has forms/buttons that write — do not add empty stubs.
-- **Writes** happen via those Server Actions — never via a new `app/api/*` route. This repo has exactly one Route Handler (`app/auth/callback/route.ts`).
-- No client-side data-fetching library (no SWR/React Query). Sync with `revalidatePath` or `router.refresh()`.
+- **Writes** happen via those Server Actions — never via a new `app/api/*` route for ordinary mutations. Chat turns are the exception: `app/api/conversations/[id]/messages/route.ts` proxies SSE so the browser can stream with cookie auth while `MIRENTA_API_*` stays server-only. `app/auth/callback/route.ts` remains the auth Route Handler.
+- No client-side data-fetching library (no SWR/React Query). Sync with `revalidatePath` or `router.refresh()`. Chat tokens arrive over SSE during the turn; reload via `GET .../messages`.
 
 ### Authorization rules
 - **Never re-implement authorization in application code.** Trust the API + RLS. Resolve `org_id` only to build paths.
@@ -120,7 +122,7 @@ This repo is the Next.js frontend for Mirenta, a platform for long-running agent
 
 ## 10 Commandments for This Project
 
-1. Reads belong in Server Components; writes belong in Server Actions — never add a new `app/api/*` route.
+1. Reads belong in Server Components; writes belong in Server Actions — never add a new `app/api/*` route for ordinary mutations (chat SSE proxy is the documented exception).
 2. Never re-implement authorization in application code; trust the API + RLS.
 3. Product data goes through `lib/api/*` with Bearer tokens — not direct PostgREST for orgs/profiles/knowledge/lists.
 4. Every server-side PostHog capture follows `identify`/`capture` → `await shutdown()`.
@@ -133,7 +135,7 @@ This repo is the Next.js frontend for Mirenta, a platform for long-running agent
 
 ## Common Pitfalls to Avoid
 
-- ❌ Adding an `app/api/*` route instead of a Server Action
+- ❌ Adding an `app/api/*` route instead of a Server Action (except the chat SSE proxy)
 - ❌ Querying product tables via Supabase JS instead of the Mirenta API
 - ❌ Stashing `org_id` in JWT metadata as the source of truth
 - ❌ Empty `lib/<feature>/actions.ts` stubs, or Server Actions that `fetch` the API directly (skipping `lib/api/*`)

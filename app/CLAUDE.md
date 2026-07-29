@@ -1,6 +1,6 @@
 # app/
 
-Router for the Next.js App Router tree. `AGENTS.md` already covers: `proxy.ts` (not `middleware.ts`) does route gating, `auth/callback/route.ts` is the one Route Handler in the repo, Server Components by default.
+Router for the Next.js App Router tree. `AGENTS.md` already covers: `proxy.ts` (not `middleware.ts`) does route gating, Server Components by default. Route Handlers: `auth/callback/route.ts` (OAuth exchange) and `api/conversations/[id]/messages/route.ts` (chat SSE proxy).
 
 ## Route groups
 
@@ -9,10 +9,11 @@ Router for the Next.js App Router tree. `AGENTS.md` already covers: `proxy.ts` (
   - Icon-rail flyouts (shadcn `DropdownMenu`, `side="right"`) open from Chats / Lists / Docs — selecting a name navigates; the rail itself stays put.
   - `settings/page.tsx` assumes `orgs[0]` is the org (single-org-per-user model) — no org switcher.
 - **`auth/callback/route.ts`** — exchanges the code, then redirects to the `next` query param (default `/chat`).
+- **`api/conversations/[id]/messages/route.ts`** — cookie session → Bearer → proxies Mirenta `text/event-stream` for chat turns.
 
 ## Other routes
 
 - **`changelog/`** — static content from `lib/changelog.ts` when present.
 - **root `layout.tsx`** — wraps everything in `ThemeProvider`; no auth logic. Root `page.tsx` (marketing home) is fully static, no data fetching.
 
-Product **reads** in pages/layouts call `lib/api/*` directly. Product **writes** from the UI go through `lib/<feature>/actions.ts` Server Actions.
+Product **reads** in pages/layouts call `lib/api/*` directly. Product **writes** from the UI go through `lib/<feature>/actions.ts` Server Actions. Chat user turns stream via the SSE proxy above.

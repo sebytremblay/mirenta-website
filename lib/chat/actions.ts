@@ -10,7 +10,6 @@ import {
 } from "@/lib/api/conversations"
 import {
   cancelMessage,
-  createMessage,
   listMessages,
 } from "@/lib/api/messages"
 import { requirePrimaryOrgId } from "@/lib/api/org"
@@ -30,21 +29,13 @@ function actionError(error: unknown): string {
   return "Something went wrong"
 }
 
-/** Create a thread and post the first user turn. */
-export async function startChatAction(
-  content: string
-): Promise<ChatActionResult> {
-  const trimmed = content.trim()
-  if (!trimmed) {
-    return { error: "Message cannot be empty" }
-  }
-
+/** Create an empty thread; the client streams the first user turn via SSE. */
+export async function startChatAction(): Promise<ChatActionResult> {
   try {
     const { userId, accessToken } = await requireAccessToken()
     const orgId = await requirePrimaryOrgId(accessToken)
 
     const conversation = await createConversation(accessToken, orgId)
-    await createMessage(accessToken, conversation.id, { content: trimmed })
 
     const posthog = getPostHogClient()
     posthog.identify({ distinctId: userId })
@@ -64,34 +55,20 @@ export async function startChatAction(
     return {
       error: null,
       conversationId: conversation.id,
+      conversation,
     }
   } catch (error) {
     return { error: actionError(error) }
   }
 }
 
-/** Post a user turn; returns the streaming assistant row + refreshed tree. */
-export async function sendMessageAction(
+/** Analytics after the SSE stream yields the assistant row. */
+export async function trackMessageSentAction(
   conversationId: string,
-  content: string
-): Promise<ChatActionResult> {
-  const trimmed = content.trim()
-  if (!trimmed) {
-    return { error: "Message cannot be empty" }
-  }
-
+  messageId: string
+): Promise<void> {
   try {
-    const { userId, accessToken } = await requireAccessToken()
-    const assistantMessage = await createMessage(
-      accessToken,
-      conversationId,
-      { content: trimmed }
-    )
-    const [messages, conversation] = await Promise.all([
-      listMessages(accessToken, conversationId),
-      getConversation(accessToken, conversationId),
-    ])
-
+    const { userId } = await requireAccessToken()
     const posthog = getPostHogClient()
     posthog.identify({ distinctId: userId })
     posthog.capture({
@@ -99,24 +76,22 @@ export async function sendMessageAction(
       event: "chat_message_sent",
       properties: {
         conversation_id: conversationId,
-        message_id: assistantMessage.id,
+        message_id: messageId,
       },
     })
     await posthog.shutdown()
-
-    revalidatePath(`/chat/${conversationId}`)
-    revalidatePath("/chat")
-    revalidatePath("/chat", "layout")
-
-    return {
-      error: null,
-      assistantMessage,
-      messages,
-      conversation,
-    }
-  } catch (error) {
-    return { error: actionError(error) }
+  } catch {
+    // Analytics must not block the chat UI.
   }
+}
+
+/** Refresh sidebar / RSC payloads after a streamed turn finishes. */
+export async function revalidateChatAction(
+  conversationId: string
+): Promise<void> {
+  revalidatePath(`/chat/${conversationId}`)
+  revalidatePath("/chat")
+  revalidatePath("/chat", "layout")
 }
 
 export async function cancelMessageAction(
@@ -132,6 +107,8 @@ export async function cancelMessageAction(
     ])
 
     revalidatePath(`/chat/${conversationId}`)
+    revalidatePath("/chat")
+    revalidatePath("/chat", "layout")
 
     return {
       error: null,

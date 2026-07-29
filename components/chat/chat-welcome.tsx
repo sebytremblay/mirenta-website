@@ -5,6 +5,7 @@ import { useState, useTransition } from "react"
 
 import { ChatComposer } from "@/components/chat/chat-composer"
 import { startChatAction } from "@/lib/chat/actions"
+import { PENDING_CHAT_MESSAGE_KEY } from "@/lib/chat/pending-message"
 
 export function ChatWelcome() {
   const router = useRouter()
@@ -14,9 +15,18 @@ export function ChatWelcome() {
   function handleSubmit(value: string) {
     setError(null)
     startTransition(async () => {
-      const result = await startChatAction(value)
+      const result = await startChatAction()
       if (result.error || !result.conversationId) {
         setError(result.error ?? "Could not start chat")
+        return
+      }
+      try {
+        sessionStorage.setItem(
+          PENDING_CHAT_MESSAGE_KEY(result.conversationId),
+          value
+        )
+      } catch {
+        setError("Could not start chat")
         return
       }
       router.push(`/chat/${result.conversationId}`)

@@ -48,12 +48,14 @@ app/
   page.tsx, changelog/, privacy-policy/   # public marketing site
   (auth-pages)/        # sign-in, sign-up, forgot-password
   auth/callback/        # OAuth / email-link code exchange (Route Handler)
+  api/conversations/[id]/messages/  # chat SSE proxy (Route Handler)
   (dashboard)/           # chat, library, settings
 components/
   auth/, chat/, landing/, file-viewer/, shared/, ui/
 lib/
   auth/actions.ts                      # Server Actions (add per feature when UI writes exist)
   api/                                 # Mirenta API HTTP client (reads + writes)
+  chat/                                # chat actions + SSE client
   supabase/{client,server,proxy}.ts    # Auth only
 proxy.ts
 typings/index.d.ts
