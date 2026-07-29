@@ -53,7 +53,8 @@ declare namespace models {
   interface IMessageToolResultPart {
     type: "tool_result";
     tool_call_id: string;
-    output: Json;
+    /** Created row object on success; error string on failure. */
+    output: Json | string;
   }
 
   type MessagePart =

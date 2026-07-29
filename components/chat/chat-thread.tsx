@@ -5,6 +5,7 @@ import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 
 import { AgentSteps } from "@/components/chat/agent-steps"
+import { CreatedResourceAttachments } from "@/components/chat/created-resource-attachment"
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
 import { Marker, MarkerContent } from "@/components/ui/marker"
 import {
@@ -25,6 +26,10 @@ import {
   type AgentStep,
   type TranscriptItem,
 } from "@/lib/chat/active-path"
+import {
+  createdResourcesFromSteps,
+  type CreatedLibraryResource,
+} from "@/lib/chat/created-resources"
 import { cn } from "@/lib/utils"
 
 function formatMarkerTime(iso: string): string {
@@ -147,12 +152,26 @@ function ThinkingDots() {
 function AssistantBody({
   message,
   steps,
+  onOpenResource,
+  activeResourceId,
 }: {
   message: models.IMessage
   steps: AgentStep[]
+  onOpenResource?: (resource: CreatedLibraryResource) => void
+  activeResourceId?: string | null
 }) {
   const text = messageText(message)
   const streaming = isInFlight(message.status)
+  const resources = createdResourcesFromSteps(steps)
+
+  const attachments =
+    resources.length > 0 ? (
+      <CreatedResourceAttachments
+        resources={resources}
+        onOpen={onOpenResource}
+        activeId={activeResourceId}
+      />
+    ) : null
 
   if (message.status === "error") {
     const detail =
@@ -164,6 +183,7 @@ function AssistantBody({
     return (
       <div className="flex flex-col gap-2.5">
         <AgentSteps steps={steps} />
+        {attachments}
         <p className="text-[15px] leading-relaxed text-destructive">{detail}</p>
       </div>
     )
@@ -173,6 +193,7 @@ function AssistantBody({
     return (
       <div className="flex flex-col gap-2.5">
         <AgentSteps steps={steps} />
+        {attachments}
         <p className="text-[15px] leading-relaxed text-muted-foreground">
           Generation stopped.
         </p>
@@ -184,6 +205,7 @@ function AssistantBody({
     return (
       <div className="flex flex-col gap-2.5">
         <AgentSteps steps={steps} />
+        {attachments}
         {/* Steps already communicate progress; keep dots only when none yet. */}
         {steps.length === 0 ? <ThinkingDots /> : null}
       </div>
@@ -193,6 +215,7 @@ function AssistantBody({
   return (
     <div className="flex flex-col gap-2.5">
       <AgentSteps steps={steps} />
+      {attachments}
       {text.trim() ? (
         <div
           className={cn(
@@ -210,9 +233,13 @@ function AssistantBody({
 export function ChatThread({
   items,
   className,
+  onOpenResource,
+  activeResourceId,
 }: {
   items: TranscriptItem[]
   className?: string
+  onOpenResource?: (resource: CreatedLibraryResource) => void
+  activeResourceId?: string | null
 }) {
   const firstTimestamp = items[0]?.message.created_at
 
@@ -250,6 +277,8 @@ export function ChatThread({
                             <AssistantBody
                               message={message}
                               steps={item.steps}
+                              onOpenResource={onOpenResource}
+                              activeResourceId={activeResourceId}
                             />
                           </BubbleContent>
                         </Bubble>

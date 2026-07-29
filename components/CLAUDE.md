@@ -5,7 +5,7 @@ Router for `components/`. See `mirenta-website/AGENTS.md` for shared conventions
 - **`auth/`** — see leaf `CLAUDE.md`; `or-divider.tsx` is currently dead code.
 - **`chat/`** — conversation UI (composer, thread, welcome). Writes via `lib/chat/actions.ts`; streaming via Supabase Realtime. Chat/list/doc browsing is in `shared/app-sidebar.tsx` flyouts.
 - **`file-viewer/`** — in-app file viewer shell + toolbar.
-- **`library/`** — library index table + knowledge/list detail views.
+- **`library/`** — library index table + reusable `LibraryResourceView` (`size="full" | "half"`) for list/knowledge detail. Half-size is used in the chat side-by-side panel.
 - **`landing/`**, **`shared/`** — component names are self-explanatory; nothing beyond what `AGENTS.md` already covers.
 - **`ui/`** — see leaf `CLAUDE.md`; generated shadcn/radix primitives, never hand-edited.
 

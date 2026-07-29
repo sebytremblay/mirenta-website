@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation"
 
-import { FileViewer } from "@/components/file-viewer"
+import { FileViewer, type FileViewerCrumb } from "@/components/file-viewer"
 import {
   Table,
   TableBody,
@@ -11,6 +11,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import type { LibraryResourceSize } from "@/lib/library/resource"
+import { cn } from "@/lib/utils"
 
 function cellValue(value: unknown): string {
   if (value == null) return "—"
@@ -22,22 +24,43 @@ function cellValue(value: unknown): string {
 export function ListDetailView({
   list,
   items,
+  size = "full",
+  onClose,
+  crumbs,
+  className,
 }: {
   list: models.IList
   items: models.IListItem[]
+  size?: LibraryResourceSize
+  onClose?: () => void
+  crumbs?: FileViewerCrumb[]
+  className?: string
 }) {
   const router = useRouter()
   const schema = list.item_schema ?? []
+  const trail =
+    crumbs ??
+    (size === "full"
+      ? [{ label: "Library", href: "/library" }]
+      : [{ label: "List" }])
 
   return (
     <FileViewer
       title={list.name}
-      crumbs={[{ label: "Library", href: "/library" }]}
-      onClose={() => router.push("/library")}
+      crumbs={trail}
+      onClose={onClose ?? (() => router.push("/library"))}
+      className={className}
     >
-      <div className="px-4 py-4">
+      <div className={cn(size === "half" ? "px-3 py-3" : "px-4 py-4")}>
         {list.description ? (
-          <p className="mb-4 text-sm text-muted-foreground">{list.description}</p>
+          <p
+            className={cn(
+              "text-sm text-muted-foreground",
+              size === "half" ? "mb-3" : "mb-4"
+            )}
+          >
+            {list.description}
+          </p>
         ) : null}
 
         {items.length === 0 ? (

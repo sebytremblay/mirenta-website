@@ -56,6 +56,14 @@ export function toolStepLabel(name: string, done = false): string {
       running: "Searching the web…",
       done: "Searched the web",
     },
+    create_list: {
+      running: "Creating list…",
+      done: "Created list",
+    },
+    create_knowledge: {
+      running: "Creating doc…",
+      done: "Created doc",
+    },
   }
 
   const entry = known[name]
@@ -78,7 +86,8 @@ export type AgentStep = {
   label: string
   status: AgentStepStatus
   arguments?: models.Json
-  output?: models.Json
+  /** Created row object on success; error string on failure. */
+  output?: models.Json | string
 }
 
 export type TranscriptItem =

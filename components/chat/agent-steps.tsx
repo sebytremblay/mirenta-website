@@ -5,8 +5,9 @@ import { CheckIcon, Loader2Icon, XIcon } from "lucide-react"
 import type { AgentStep } from "@/lib/chat/active-path"
 import { cn } from "@/lib/utils"
 
-function formatJson(value: models.Json | undefined): string | null {
+function formatJson(value: models.Json | string | undefined): string | null {
   if (value == null) return null
+  if (typeof value === "string") return value
   try {
     return JSON.stringify(value, null, 2)
   } catch {
