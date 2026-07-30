@@ -1,37 +1,42 @@
 "use client"
 
-import { useRouter } from "next/navigation"
-import { useState, useTransition } from "react"
+import { useEffect, useState, useTransition } from "react"
 
 import { ChatComposer } from "@/components/chat/chat-composer"
-import { startChatAction } from "@/lib/chat/actions"
-import { PENDING_CHAT_MESSAGE_KEY } from "@/lib/chat/pending-message"
+import { ChatConversation } from "@/components/chat/chat-conversation"
+import { useChatSession } from "@/components/chat/chat-session"
 
 export function ChatWelcome() {
-  const router = useRouter()
+  const { session, startNewChat, clearSession } = useChatSession()
   const [error, setError] = useState<string | null>(null)
   const [isPending, startTransition] = useTransition()
+
+  // Mounting /chat is "new chat". Clear a leftover thread, but never an
+  // in-flight first turn that is still replacing the URL to /chat/[id].
+  useEffect(() => {
+    if (!session?.isStreaming) {
+      clearSession()
+    }
+    // Mount-only: must not re-run when the new-chat stream updates session.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount-only
+  }, [])
 
   function handleSubmit(value: string) {
     setError(null)
     startTransition(async () => {
-      const result = await startChatAction()
-      if (result.error || !result.conversationId) {
-        setError(result.error ?? "Could not start chat")
-        return
-      }
-      try {
-        sessionStorage.setItem(
-          PENDING_CHAT_MESSAGE_KEY(result.conversationId),
-          value
-        )
-      } catch {
-        setError("Could not start chat")
-        return
-      }
-      router.push(`/chat/${result.conversationId}`)
-      router.refresh()
+      const startError = await startNewChat(value)
+      if (startError) setError(startError)
     })
+  }
+
+  // Show the live thread immediately while the URL catches up to /chat/[id].
+  if (session?.isStreaming) {
+    return (
+      <ChatConversation
+        conversation={session.conversation}
+        initialMessages={session.messages}
+      />
+    )
   }
 
   return (

@@ -29,7 +29,7 @@ function actionError(error: unknown): string {
   return "Something went wrong"
 }
 
-/** Create an empty thread; the client streams the first user turn via SSE. */
+/** Create an empty thread; the client starts the first turn via layout-owned SSE. */
 export async function startChatAction(): Promise<ChatActionResult> {
   try {
     const { userId, accessToken } = await requireAccessToken()

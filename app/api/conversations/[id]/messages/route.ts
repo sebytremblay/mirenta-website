@@ -39,21 +39,32 @@ export async function POST(
     return Response.json({ detail: "Invalid JSON body" }, { status: 400 })
   }
 
-  const upstream = await fetch(
-    apiUrl(`/conversations/${conversationId}/messages`),
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        Accept: "text/event-stream",
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
-      cache: "no-store",
-      // Client abort should cancel the upstream fetch.
-      signal: request.signal,
+  let upstream: Response
+  try {
+    upstream = await fetch(
+      apiUrl(`/conversations/${conversationId}/messages`),
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          Accept: "text/event-stream",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(body),
+        cache: "no-store",
+        // Client abort should cancel the upstream fetch.
+        signal: request.signal,
+      }
+    )
+  } catch (error) {
+    // Browser navigated away / React remounted — not a server failure.
+    if (request.signal.aborted) {
+      return new Response(null, { status: 204 })
     }
-  )
+    const message =
+      error instanceof Error ? error.message : "Upstream chat request failed"
+    return Response.json({ detail: message }, { status: 502 })
+  }
 
   if (!upstream.ok || !upstream.body) {
     const text = await upstream.text().catch(() => "")
