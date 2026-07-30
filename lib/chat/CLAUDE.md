@@ -3,7 +3,7 @@
 Server Actions + message-tree helpers + SSE client for the `/chat` UI.
 
 - **`actions.ts`** — `startChatAction` (create empty conversation), `trackMessageSentAction`, `revalidateChatAction`, `cancelMessageAction`. Auth via `requireAccessToken`; PostHog is `identify` → `capture` → `await shutdown()`. Returns `{ error, … }` — never redirects (the client navigates after `startChatAction`). User turns are **not** posted from Server Actions — they stream over SSE.
-- **`stream-message.ts`** — browser `fetch` to the same-origin SSE proxy; folds events into chat state.
+- **`stream-message.ts`** — browser `fetch` to the same-origin SSE proxy; folds events into chat state. Aborts resolve cleanly (no throw).
 - **`sse.ts` / `apply-sse-event.ts`** — parse `data: {json}` frames and apply `user_message` / `assistant_message` / `token` / tool / `done` / `title` / `cancelled` / `error`.
-- **`pending-message.ts`** — `sessionStorage` key for the welcome → thread first-message handoff.
 - **`active-path.ts`** — mirrors backend `app.utils.messages.active_path`: walk `parent_message_id` from `current_leaf_message_id`, plus `buildTranscript` (user + assistant bubbles with tool steps).
+- **`created-resources.ts`** — Attachment cards from completed `create_list` / `create_knowledge` steps.
