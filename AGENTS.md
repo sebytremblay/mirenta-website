@@ -31,24 +31,25 @@ app/
   api/conversations/[id]/messages/  # SSE proxy for chat turns (only product stream Route Handler)
   (dashboard)/            # chat, library, settings
 components/
-  auth/, chat/, landing/, file-viewer/    # feature-grouped components
+  auth/, chat/, landing/, file-viewer/, library/    # feature-grouped components
   shared/                                   # app-sidebar, theme-provider
   ui/                                        # shadcn/radix-ui primitives
 lib/
-  auth/actions.ts          # Server Actions (auth + onboarding) — only when UI writes exist
-  api/{client,auth,org,organizations,profiles,knowledge,lists}.ts  # Mirenta API HTTP client
-  chat/{actions,sse,stream-message,apply-sse-event,...}.ts
+  auth/actions.ts          # Server Actions (sign-up/sign-in/forgot-password) — only when UI writes exist
+  chat/                     # Server Actions + SSE client + message-tree helpers for /chat
+  library/                  # shared library-resource loader for /library and the chat side panel
+  api/{client,auth,org,organizations,profiles,knowledge,lists,conversations,messages}.ts  # Mirenta API HTTP client
   supabase/{client,server,proxy}.ts          # Supabase Auth clients
   posthog-server.ts, utils.ts, reveal.tsx, changelog.ts
-docs/
-  *.md                     # architecture, database, auth, config, observability
 proxy.ts                   # Next.js 16's renamed middleware — session refresh + route gating
 typings/index.d.ts          # hand-maintained `models` namespace mirroring API shapes
 ```
 
+Every directory under `app/`, `components/`, and `lib/` has its own `CLAUDE.md` with implementation-level detail (endpoint-by-file maps, component responsibilities, etc.) — read the local one before working there. There is no `docs/` tree; those per-directory files are the living docs and are kept current as the code changes.
+
 ## Project Overview
 
-This repo is the Next.js frontend for Mirenta, a platform for long-running agents that pursue an org-defined outcome over days to weeks (property management is the current beachhead — renter-showing scheduling — but the product is vertical-agnostic). **Supabase Auth** owns identity/sessions. **Product data** (orgs, profiles, knowledge, lists, chat) is served by the Mirenta API (`MIRENTA_API_BASE_URL` + `MIRENTA_API_PREFIX`) with the caller's Supabase JWT as Bearer. Server Actions wrap those HTTP calls for UI writes — do not add `app/api/*` routes for ordinary product mutations. **Chat token delivery** is the exception: `POST /api/conversations/{id}/messages` proxies `text/event-stream` from the Mirenta API (Realtime is not used). The outreach agent lives in mirenta-backend. See `docs/architecture.md`.
+This repo is the Next.js frontend for Mirenta, a platform for long-running agents that pursue an org-defined outcome over days to weeks (property management is the current beachhead — renter-showing scheduling — but the product is vertical-agnostic). **Supabase Auth** owns identity/sessions — there is no onboarding gate; sign-up redirects straight to `/chat` and auto-creates the user's first organization. **Product data** (orgs, profiles, knowledge, lists, chat) is served by the Mirenta API (`MIRENTA_API_BASE_URL` + `MIRENTA_API_PREFIX`) with the caller's Supabase JWT as Bearer. Server Actions wrap those HTTP calls for UI writes — do not add `app/api/*` routes for ordinary product mutations. **Chat token delivery** is the exception: `POST /api/conversations/{id}/messages` proxies `text/event-stream` from the Mirenta API (Realtime is not used). The outreach agent lives in mirenta-backend. See `lib/api/CLAUDE.md` for the endpoint-by-file map.
 
 ## Quick Reference: Critical Rules
 
@@ -67,7 +68,7 @@ This repo is the Next.js frontend for Mirenta, a platform for long-running agent
 
 ### Authorization rules
 - **Never re-implement authorization in application code.** Trust the API + RLS. Resolve `org_id` only to build paths.
-- There is **no** Supabase service-role / admin client in this repo. Onboarding goes through `/profiles/me` and `/organizations`.
+- There is **no** Supabase service-role / admin client in this repo. Profile/org setup goes through `/profiles/me` and `/organizations` — there is no onboarding step or flag to check.
 
 ### PostHog rules
 - Every server-side event follows the same shape: `getPostHogClient()` → `identify`/`capture` → `await posthog.shutdown()`.
@@ -90,23 +91,23 @@ This repo is the Next.js frontend for Mirenta, a platform for long-running agent
 - Prefer the shared `models.*` types over re-declaring row shapes inline.
 
 ### Error handling
-- Auth/onboarding Server Actions communicate failure via `encodedRedirect("error", path, message)`.
+- Auth Server Actions communicate failure via `encodedRedirect("error", path, message)`.
 - Dialog/form mutations return `{ error: string | null }`. API failures surface via `ApiError` from `lib/api/client.ts`.
 
 ## Authentication & Security
 
 - Supabase Auth is the only identity system — the Mirenta API does not issue user tokens.
-- `lib/auth/actions.ts` is the single entry point for sign-up, sign-in, forgot-password, and onboarding.
-- `proxy.ts` + `lib/supabase/proxy.ts` centralize auth/onboarding route gating.
+- `lib/auth/actions.ts` is the single entry point for sign-up, sign-in, and forgot-password. There is no onboarding flow: `signUpAction` redirects straight to `/chat` once Supabase returns a session, and best-effort auto-creates the user's first organization.
+- `proxy.ts` + `lib/supabase/proxy.ts` centralize auth route gating (unauthenticated → `/sign-in`, signed-in on an auth route → `/chat`). There is no onboarding gate.
 - Never put secrets in `NEXT_PUBLIC_*` vars. `MIRENTA_API_BASE_URL` / `MIRENTA_API_PREFIX` are server-only.
 
 ## Observability
 
-- PostHog only (`posthog-js` / `posthog-node`). See `docs/observability.md` before adding events.
+- PostHog only (`posthog-js` / `posthog-node`). See `lib/CLAUDE.md` (`posthog-server.ts`) before adding events.
 
 ## Configuration Management
 
-- Env vars: two Supabase public keys, `MIRENTA_API_BASE_URL` + `MIRENTA_API_PREFIX`, two PostHog — see `docs/configuration.md`.
+- Env vars: two Supabase public keys, `MIRENTA_API_BASE_URL` + `MIRENTA_API_PREFIX`, two PostHog — see `.env.example`.
 - Website and API **must** share the same Supabase project (JWT verification).
 
 ## Key Dependencies
@@ -149,10 +150,10 @@ This repo is the Next.js frontend for Mirenta, a platform for long-running agent
 ## When Making Changes
 
 Before modifying code:
-1. Read the existing implementation first.
-2. Check `docs/architecture.md` and `docs/database.md` for existing patterns.
+1. Read the existing implementation first, including the local `CLAUDE.md` for the directory you're changing.
+2. Check `lib/api/CLAUDE.md` (endpoint-by-file map) and `typings/index.d.ts` (row shapes) for existing patterns.
 3. Prefer Server Actions + `lib/api/*` over new abstractions.
-4. Keep `typings/index.d.ts` and docs in sync with API/auth-flow changes.
+4. Keep `typings/index.d.ts` and the relevant `CLAUDE.md` files in sync with API/auth-flow changes.
 5. Run `npm run lint` and `npm run build` before finishing.
 
 ## References
@@ -161,4 +162,4 @@ Before modifying code:
 - [Supabase Documentation](https://supabase.com/docs)
 - [shadcn Documentation](https://ui.shadcn.com/docs)
 - [PostHog Documentation](https://posthog.com/docs)
-- This repo's docs: [Architecture](docs/architecture.md), [Database](docs/database.md), [Authentication](docs/authentication.md), [Configuration](docs/configuration.md), [Observability](docs/observability.md)
+- This repo's docs (checked in next to the code they describe, not a central `docs/` tree): [app/CLAUDE.md](app/CLAUDE.md), [components/CLAUDE.md](components/CLAUDE.md), [lib/CLAUDE.md](lib/CLAUDE.md), [lib/api/CLAUDE.md](lib/api/CLAUDE.md), [lib/auth/CLAUDE.md](lib/auth/CLAUDE.md), [lib/chat/CLAUDE.md](lib/chat/CLAUDE.md), [lib/library/CLAUDE.md](lib/library/CLAUDE.md), [lib/supabase/CLAUDE.md](lib/supabase/CLAUDE.md)
