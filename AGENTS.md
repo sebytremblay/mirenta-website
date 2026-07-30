@@ -16,6 +16,7 @@ npm run dev         # dev server, Turbopack, port 3000
 npm run build       # production build (also runs the TypeScript check)
 npm run start       # serve a production build
 npm run lint        # eslint
+npm run smoke       # plain-Node/tsx smoke script for lib/chat SSE folding (no Jest/Vitest in this repo)
 npx tsc --noEmit    # standalone typecheck, faster than a full build
 ```
 
@@ -25,7 +26,7 @@ There's no Makefile here — these are the only project commands; there is no se
 
 ```
 app/
-  page.tsx, changelog/, privacy-policy/   # public marketing site
+  page.tsx, privacy-policy/, terms-and-conditions/   # public marketing site
   (auth-pages)/         # sign-in, sign-up, forgot-password
   auth/callback/         # OAuth / email-link code exchange
   api/conversations/[id]/messages/  # SSE proxy for chat turns (only product stream Route Handler)
@@ -40,7 +41,9 @@ lib/
   library/                  # shared library-resource loader for /library and the chat side panel
   api/{client,auth,org,organizations,profiles,knowledge,lists,conversations,messages}.ts  # Mirenta API HTTP client
   supabase/{client,server,proxy}.ts          # Supabase Auth clients
-  posthog-server.ts, utils.ts, reveal.tsx, changelog.ts
+  posthog-server.ts, utils.ts
+hooks/                      # shared client hooks (e.g. use-mobile)
+scripts/                    # standalone dev scripts (e.g. sse-smoke.ts, run via `npm run smoke`)
 proxy.ts                   # Next.js 16's renamed middleware — session refresh + route gating
 typings/index.d.ts          # hand-maintained `models` namespace mirroring API shapes
 ```

@@ -10,7 +10,7 @@ Router for `lib/`. See `mirenta-website/AGENTS.md` for the data-flow/auth/PostHo
 
 ## Loose files in this directory
 
-- **`changelog.ts`** — static `ChangelogEntry[]` array (hand-edited release notes for `/changelog`) plus `getEntry(version)` lookup. No API call, no DB. Add a new release by pushing an entry here.
 - **`posthog-server.ts`** — `getPostHogClient()` builds a *new* `PostHog` client per call (`flushAt: 1, flushInterval: 0`, i.e. flush immediately, no batching) since server actions are short-lived. Always call `await posthog.shutdown()` after use or the event may not flush before the function returns — this is enforced by convention, not by the helper itself.
-- **`reveal.tsx`** — `"use client"` component `<Reveal delay?>`; wraps children in a framer-motion fade/blur/slide-up entrance. Landing-page-only decoration, not a general layout primitive.
 - **`utils.ts`** — grab-bag: `cn()` (clsx + tailwind-merge), `encodedRedirect(type, path, message)` (the redirect helper every auth/onboarding Server Action failure path uses — appends `?error=`/`?success=` query params), `formatDate()`, and `formatPhone()` (formats E.164/10-digit US numbers as `+1 (415) 555-0142` for display; returns the raw value unchanged if it doesn't match a recognized US shape).
+
+There is no `/changelog` route or changelog data source in this repo today — if one gets added, it belongs here (e.g. `lib/changelog.ts`) plus a matching `app/changelog/` route, not as an orphaned helper.

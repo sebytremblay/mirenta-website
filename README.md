@@ -10,7 +10,7 @@ Built with **Next.js 16** (App Router, Turbopack), **Supabase Auth**, and the **
 
 ## What's included
 
-- **Public marketing site** — landing page, changelog, privacy policy
+- **Public marketing site** — landing page, privacy policy, terms and conditions
 - **Org dashboard** — Chat, Library, Settings
 - **Supabase Auth**, SSR cookie-based sessions, with route gating in `proxy.ts` — no onboarding step; sign-up goes straight to `/chat` and auto-creates the user's first organization
 - **Mirenta API** for orgs, profiles, knowledge, lists, and chat (conversations/messages) (`MIRENTA_API_BASE_URL` + `MIRENTA_API_PREFIX`)
@@ -49,7 +49,7 @@ There's no central `docs/` tree — each directory under `app/`, `components/`, 
 
 ```
 app/
-  page.tsx, changelog/, privacy-policy/   # public marketing site
+  page.tsx, privacy-policy/, terms-and-conditions/  # public marketing site
   (auth-pages)/        # sign-in, sign-up, forgot-password
   auth/callback/        # OAuth / email-link code exchange (Route Handler)
   api/conversations/[id]/messages/  # chat SSE proxy (Route Handler)
@@ -62,6 +62,8 @@ lib/
   chat/                                # chat actions + SSE client
   library/                             # library resource loader
   supabase/{client,server,proxy}.ts    # Auth only
+hooks/                                 # shared client hooks (e.g. use-mobile)
+scripts/                               # standalone dev scripts (e.g. sse-smoke.ts, run via `npm run smoke`)
 proxy.ts
 typings/index.d.ts
 ```

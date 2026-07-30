@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
-import { applyChatSseEvent, type ChatSseState } from "../apply-sse-event"
-import { parseChatSseData, readChatSseStream } from "../sse"
-import { buildTranscript } from "../active-path"
-import { formatApiErrorDetail } from "../../utils"
+import { applyChatSseEvent, type ChatSseState } from "@/lib/chat/apply-sse-event"
+import { parseChatSseData, readChatSseStream } from "@/lib/chat/sse"
+import { buildTranscript } from "@/lib/chat/active-path"
+import { formatApiErrorDetail } from "@/lib/utils"
 
 function baseMessage(
   overrides: Partial<models.IMessage> & Pick<models.IMessage, "id" | "role">

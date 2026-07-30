@@ -23,23 +23,6 @@ export default async function Login(props: { searchParams: Promise<Message> }) {
       <h2 className="mb-8 text-2xl font-bold">Welcome Back!</h2>
 
       <div className="w-[90%] max-w-md rounded-lg border border-border bg-background p-8">
-        {/* Social Sign-in Button */}
-        {/* <button
-          type="button"
-          className="flex items-center justify-center w-full bg-primary hover:bg-primary/90 text-primary-foreground font-medium py-2 rounded-lg mb-6"
-        >
-          <Image
-            width={20}
-            height={20}
-            src="/svgs/google-logo.svg"
-            alt="Google Logo"
-            className="w-5 h-5 mr-2"
-          />
-          Continue with Google
-        </button>
-
-        <OrDivider /> */}
-
         <form action={signInAction} className="space-y-6">
           <div>
             <Label htmlFor="email" className="mb-1 block text-sm font-medium">

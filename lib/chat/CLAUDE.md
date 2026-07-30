@@ -8,3 +8,5 @@ Server Actions + message-tree helpers + SSE client for the `/chat` UI.
 - **`active-path.ts`** — mirrors backend `app.utils.messages.active_path`: walk `parent_message_id` from `current_leaf_message_id`, plus `buildTranscript` (user + assistant bubbles with tool steps).
 - **`created-resources.ts`** — Attachment cards from completed `create_list` / `create_knowledge` steps.
 - **`library-mutations.ts`** — Detects completed `append_list_item` / `update_list_item` steps so the chat half-panel can refetch the open list.
+
+There's no Jest/Vitest in this repo — `npm run smoke` (`scripts/sse-smoke.ts`) is a plain Node/`tsx` script with `node:assert` checks against `sse.ts` / `apply-sse-event.ts`. Extend that script for new SSE-folding logic rather than adding a `__tests__` folder that implies test-runner infra this repo doesn't have.

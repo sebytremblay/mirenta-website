@@ -4,7 +4,7 @@ Router for the Next.js App Router tree. `AGENTS.md` already covers: `proxy.ts` (
 
 ## Route groups
 
-- **`(auth-pages)/`** — `layout.tsx` only sets metadata (title "Mirenta | Auth") and a flex wrapper; it has no auth/redirect logic of its own. `sign-in/` and `sign-up/` both have a commented-out Google OAuth button + `<OrDivider />` — dead code, not wired up.
+- **`(auth-pages)/`** — `layout.tsx` only sets metadata (title "Mirenta | Auth") and a flex wrapper; it has no auth/redirect logic of its own. `sign-in/` and `sign-up/` are email/password only — no social sign-in today.
 - **`(dashboard)/`** — `layout.tsx` loads the session + profile + sidebar nav lists (chats / lists / docs) for the shell. Route gating lives in `proxy.ts` (`lib/supabase/proxy.ts`) — auth-only, no onboarding step. Protected path prefixes today: `/chat`, `/library`, `/settings` (plus legacy `/lists` / `/knowledge` / `/contacts` / `/dashboard` prefixes; `/lists` and `/knowledge` redirect to `/library`).
   - Icon-rail flyouts (shadcn `DropdownMenu`, `side="right"`) open from Chats / Lists / Docs — selecting a name navigates; the rail itself stays put.
   - `settings/page.tsx` assumes `orgs[0]` is the org (single-org-per-user model) — no org switcher.
@@ -13,7 +13,9 @@ Router for the Next.js App Router tree. `AGENTS.md` already covers: `proxy.ts` (
 
 ## Other routes
 
-- **`changelog/`** — static content from `lib/changelog.ts` when present.
+- **`privacy-policy/`**, **`terms-and-conditions/`** — read the matching markdown file out of `public/` at request time and render it with `react-markdown`.
 - **root `layout.tsx`** — wraps everything in `ThemeProvider`; no auth logic. Root `page.tsx` (marketing home) is fully static, no data fetching.
+
+There is no `changelog/` route today — the public site is landing + auth + privacy/terms + the dashboard listed above.
 
 Product **reads** in pages/layouts call `lib/api/*` directly. Product **writes** from the UI go through `lib/<feature>/actions.ts` Server Actions. Chat user turns stream via the SSE proxy above.
