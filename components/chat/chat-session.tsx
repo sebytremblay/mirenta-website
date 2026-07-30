@@ -225,20 +225,22 @@ export function ChatSessionProvider({
       setSession((current) => {
         if (current?.conversation.id === conversation.id) {
           // Keep an in-flight first turn (or any newer local tree) over empty SSR.
+          // Return the same reference so React bails out — welcome renders this
+          // component with session props, so a new object here would retrigger
+          // the hydrate effect forever.
           if (
             current.isStreaming ||
             current.messages.length > messages.length
           ) {
-            return {
-              ...current,
-              conversation: {
-                ...conversation,
-                ...current.conversation,
-                current_leaf_message_id:
-                  current.conversation.current_leaf_message_id ??
-                  conversation.current_leaf_message_id,
-              },
-            }
+            return current
+          }
+          if (
+            current.conversation === conversation &&
+            current.messages === messages &&
+            current.error === null &&
+            !current.isStreaming
+          ) {
+            return current
           }
           return {
             conversation,
