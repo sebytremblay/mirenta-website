@@ -7,3 +7,4 @@ Server Actions + message-tree helpers + SSE client for the `/chat` UI.
 - **`sse.ts` / `apply-sse-event.ts`** — parse `data: {json}` frames and apply `user_message` / `assistant_message` / `token` / tool / `done` / `title` / `cancelled` / `error`.
 - **`active-path.ts`** — mirrors backend `app.utils.messages.active_path`: walk `parent_message_id` from `current_leaf_message_id`, plus `buildTranscript` (user + assistant bubbles with tool steps).
 - **`created-resources.ts`** — Attachment cards from completed `create_list` / `create_knowledge` steps.
+- **`library-mutations.ts`** — Detects completed `append_list_item` / `update_list_item` steps so the chat half-panel can refetch the open list.

@@ -64,6 +64,14 @@ export function toolStepLabel(name: string, done = false): string {
       running: "Creating doc…",
       done: "Created doc",
     },
+    append_list_item: {
+      running: "Adding to list…",
+      done: "Added to list",
+    },
+    update_list_item: {
+      running: "Updating list item…",
+      done: "Updated list item",
+    },
   }
 
   const entry = known[name]
@@ -164,12 +172,23 @@ export function buildTranscript(
     }
 
     if (message.role === "tool") {
+      // Results normally resolve by matching tool_call_id, but some calls
+      // land without one (backend omits it in a few tool-call shapes) — fall
+      // back to the oldest still-running step, since results arrive in the
+      // same order their calls were made within a round.
+      const unresolved = pendingSteps.filter((step) => step.status === "running")
       for (const result of toolResultParts(message)) {
-        const existing = pendingSteps.find(
-          (step) => step.id === result.tool_call_id
-        )
         const status: AgentStepStatus =
           message.status === "error" ? "error" : "done"
+        let existing = pendingSteps.find(
+          (step) => step.id === result.tool_call_id
+        )
+        if (!existing) existing = unresolved.shift()
+        else {
+          const idx = unresolved.indexOf(existing)
+          if (idx !== -1) unresolved.splice(idx, 1)
+        }
+
         if (existing) {
           existing.status = status
           existing.output = result.output

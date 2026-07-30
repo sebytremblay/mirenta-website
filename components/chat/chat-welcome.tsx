@@ -30,11 +30,13 @@ export function ChatWelcome() {
   }
 
   // Show the live thread immediately while the URL catches up to /chat/[id].
+  // Session is already owned by the provider — do not re-bind props into it.
   if (session?.isStreaming) {
     return (
       <ChatConversation
         conversation={session.conversation}
         initialMessages={session.messages}
+        bindSession={false}
       />
     )
   }

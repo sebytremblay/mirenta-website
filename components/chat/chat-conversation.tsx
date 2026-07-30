@@ -13,6 +13,10 @@ import {
   createdLibraryResourcesFromTranscript,
   type CreatedLibraryResource,
 } from "@/lib/chat/created-resources"
+import {
+  libraryMutationsFromTranscript,
+  mutationTouchesOpenResource,
+} from "@/lib/chat/library-mutations"
 import { loadLibraryResourceAction } from "@/lib/library/actions"
 import type { LibraryResourcePayload } from "@/lib/library/resource"
 import { cn } from "@/lib/utils"
@@ -24,9 +28,12 @@ function resourceKey(resource: CreatedLibraryResource): string {
 export function ChatConversation({
   conversation: initialConversation,
   initialMessages,
+  /** When false, skip binding props into the session (already live there). */
+  bindSession = true,
 }: {
   conversation: models.IConversation
   initialMessages: models.IMessage[]
+  bindSession?: boolean
 }) {
   const {
     session,
@@ -42,8 +49,11 @@ export function ChatConversation({
   const [panelResource, setPanelResource] =
     useState<LibraryResourcePayload | null>(null)
   const [panelError, setPanelError] = useState<string | null>(null)
-  const [activeResourceId, setActiveResourceId] = useState<string | null>(null)
+  const [activeResource, setActiveResource] =
+    useState<CreatedLibraryResource | null>(null)
   const seenResourceKeysRef = useRef<Set<string> | null>(null)
+  const seenMutationStepIdsRef = useRef<Set<string> | null>(null)
+  const panelLoadGenerationRef = useRef(0)
 
   const onOpenConversation = useEffectEvent(
     (
@@ -56,8 +66,11 @@ export function ChatConversation({
 
   // Bind this route's SSR payload into the layout-owned session. A live first
   // turn already started on /chat wins over an empty messages list.
+  // `bindSession` is mount-constant (page vs welcome preview) — omit from deps.
   useEffect(() => {
+    if (!bindSession) return
     onOpenConversation(initialConversation, initialMessages)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- bindSession is mount-constant
   }, [initialConversation, initialMessages])
 
   const active =
@@ -84,14 +97,17 @@ export function ChatConversation({
       !message.id.startsWith("optimistic-")
   )
 
-  function openResource(resource: CreatedLibraryResource) {
-    setActiveResourceId(resource.id)
+  function loadPanelResource(
+    resource: Pick<CreatedLibraryResource, "id" | "type">
+  ) {
+    const generation = ++panelLoadGenerationRef.current
     setPanelError(null)
     startPanelTransition(async () => {
       const result = await loadLibraryResourceAction(
         resource.id,
         resource.type
       )
+      if (generation !== panelLoadGenerationRef.current) return
       if (result.error || !result.resource) {
         setPanelResource(null)
         setPanelError(result.error ?? "Could not open resource.")
@@ -102,15 +118,38 @@ export function ChatConversation({
     })
   }
 
+  function openResource(resource: CreatedLibraryResource) {
+    setActiveResource(resource)
+    loadPanelResource(resource)
+  }
+
   function closePanel() {
+    panelLoadGenerationRef.current += 1
     setPanelResource(null)
     setPanelError(null)
-    setActiveResourceId(null)
+    setActiveResource(null)
   }
 
   const onCreatedResource = useEffectEvent((resource: CreatedLibraryResource) => {
     openResource(resource)
   })
+
+  // Background refresh: no sync setState (keeps current panel visible; ignores
+  // failures so a transient error doesn't blank a working view).
+  const onRefreshOpenResource = useEffectEvent(
+    (resource: Pick<CreatedLibraryResource, "id" | "type">) => {
+      const generation = ++panelLoadGenerationRef.current
+      void (async () => {
+        const result = await loadLibraryResourceAction(
+          resource.id,
+          resource.type
+        )
+        if (generation !== panelLoadGenerationRef.current) return
+        if (result.error || !result.resource) return
+        setPanelResource(result.resource)
+      })()
+    }
+  )
 
   useEffect(() => {
     if (seenResourceKeysRef.current === null) {
@@ -126,6 +165,48 @@ export function ChatConversation({
       break
     }
   }, [createdResources])
+
+  // Keep the open half-panel in sync when the agent appends/updates list items.
+  useEffect(() => {
+    const mutations = libraryMutationsFromTranscript(transcript)
+
+    if (seenMutationStepIdsRef.current === null) {
+      seenMutationStepIdsRef.current = new Set(
+        mutations.map((mutation) => mutation.stepId)
+      )
+      return
+    }
+
+    if (!activeResource) {
+      for (const mutation of mutations) {
+        seenMutationStepIdsRef.current.add(mutation.stepId)
+      }
+      return
+    }
+
+    const openItemIds =
+      panelResource?.kind === "list"
+        ? new Set(panelResource.items.map((item) => item.id))
+        : undefined
+
+    let shouldRefresh = false
+    for (const mutation of mutations) {
+      if (seenMutationStepIdsRef.current.has(mutation.stepId)) continue
+      seenMutationStepIdsRef.current.add(mutation.stepId)
+      if (
+        mutationTouchesOpenResource(
+          mutation,
+          { type: activeResource.type, id: activeResource.id },
+          openItemIds
+        )
+      ) {
+        shouldRefresh = true
+      }
+    }
+
+    if (!shouldRefresh) return
+    onRefreshOpenResource(activeResource)
+  }, [transcript, activeResource, panelResource])
 
   function handleSubmit(value: string) {
     setSessionError(null)
@@ -173,7 +254,7 @@ export function ChatConversation({
             items={transcript}
             className="absolute inset-0"
             onOpenResource={openResource}
-            activeResourceId={activeResourceId}
+            activeResourceId={activeResource?.id ?? null}
           />
         </div>
 
