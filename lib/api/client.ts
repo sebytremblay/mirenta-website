@@ -1,3 +1,5 @@
+import { formatApiErrorDetail } from "@/lib/utils"
+
 export class ApiError extends Error {
   status: number
 
@@ -73,14 +75,10 @@ export async function apiFetch<T>(
 
   if (!response.ok) {
     const detail =
-      typeof data === "object" &&
-      data !== null &&
-      "detail" in data &&
-      (data as { detail: unknown }).detail != null
-        ? String((data as { detail: unknown }).detail)
-        : typeof data === "string" && data
-          ? data
-          : `Request failed with status ${response.status}`
+      formatApiErrorDetail(data) ??
+      (typeof data === "string" && data
+        ? data
+        : `Request failed with status ${response.status}`)
     throw new ApiError(response.status, detail)
   }
 

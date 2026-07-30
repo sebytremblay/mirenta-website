@@ -1,5 +1,6 @@
 import { applyChatSseEvent, type ChatSseState } from "@/lib/chat/apply-sse-event"
 import { readChatSseStream } from "@/lib/chat/sse"
+import { formatApiErrorDetail } from "@/lib/utils"
 
 export type StreamMessageHandlers = {
   onState: (state: ChatSseState) => void
@@ -45,8 +46,9 @@ export async function streamChatMessage(
     if (!response.ok) {
       let detail = `Request failed with status ${response.status}`
       try {
-        const data = (await response.json()) as { detail?: unknown }
-        if (data?.detail != null) detail = String(data.detail)
+        const data: unknown = await response.json()
+        const formatted = formatApiErrorDetail(data)
+        if (formatted) detail = formatted
       } catch {
         /* keep default */
       }

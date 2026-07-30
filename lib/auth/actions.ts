@@ -1,10 +1,28 @@
 "use server"
 
+import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 import { createClient } from "@/lib/supabase/server"
 import { encodedRedirect } from "@/lib/utils"
 import { getPostHogClient } from "@/lib/posthog-server"
 import { createOrganization } from "@/lib/api/organizations"
+
+/**
+ * Absolute site origin for building email links (password reset).
+ * `NEXT_PUBLIC_SITE_URL` wins when set; otherwise this falls back to the
+ * incoming request's host so the reset link doesn't literally point at
+ * "undefined/auth/callback" in environments where that var isn't configured.
+ */
+async function getSiteOrigin(): Promise<string> {
+  const configured = process.env.NEXT_PUBLIC_SITE_URL
+  if (configured) return configured.replace(/\/$/, "")
+
+  const headersList = await headers()
+  const host = headersList.get("host")
+  if (!host) return ""
+  const proto = headersList.get("x-forwarded-proto") ?? "https"
+  return `${proto}://${host}`
+}
 
 function titleCaseWord(word: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
@@ -173,8 +191,9 @@ export async function forgotPasswordAction(formData: FormData) {
   }
 
   const supabase = await createClient()
+  const origin = await getSiteOrigin()
   const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${process.env.NEXT_PUBLIC_SITE_URL}/auth/callback?next=/reset-password`,
+    redirectTo: `${origin}/auth/callback?next=/reset-password`,
   })
 
   if (error) {
@@ -190,6 +209,59 @@ export async function forgotPasswordAction(formData: FormData) {
     "/forgot-password",
     "Check your email for a password reset link."
   )
+}
+
+/**
+ * Completes the forgot-password flow. Requires the recovery session that
+ * `/auth/callback` establishes after the emailed link's code is exchanged.
+ */
+export async function updatePasswordAction(formData: FormData) {
+  const password = formData.get("password")?.toString()
+  const confirmPassword = formData.get("confirmPassword")?.toString()
+
+  if (!password || !confirmPassword) {
+    return encodedRedirect(
+      "error",
+      "/reset-password",
+      "Password and confirmation are required"
+    )
+  }
+  if (password.length < 8) {
+    return encodedRedirect(
+      "error",
+      "/reset-password",
+      "Password must be at least 8 characters"
+    )
+  }
+  if (password !== confirmPassword) {
+    return encodedRedirect("error", "/reset-password", "Passwords do not match")
+  }
+
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
+  if (!user) {
+    return encodedRedirect(
+      "error",
+      "/forgot-password",
+      "Your password reset link has expired. Please request a new one."
+    )
+  }
+
+  const { error } = await supabase.auth.updateUser({ password })
+
+  if (error) {
+    return encodedRedirect("error", "/reset-password", error.message)
+  }
+
+  const posthog = getPostHogClient()
+  posthog.identify({ distinctId: user.id })
+  posthog.capture({ distinctId: user.id, event: "password_reset_completed" })
+  await posthog.shutdown()
+
+  redirect("/chat")
 }
 
 export async function signOutAction() {

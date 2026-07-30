@@ -145,6 +145,9 @@ export async function* readChatSseStream(
       const { done, value } = await reader.read()
       if (done) break
       buffer += decoder.decode(value, { stream: true })
+      // Normalize line endings — sse-starlette (the FastAPI backend's SSE
+      // library) defaults to "\r\n" separators, not bare "\n".
+      buffer = buffer.replace(/\r\n/g, "\n").replace(/\r/g, "\n")
 
       // SSE events are separated by a blank line.
       let separator = buffer.indexOf("\n\n")

@@ -209,9 +209,11 @@ export function buildTranscript(
     if (message.role !== "assistant") continue
 
     const calls = toolCallParts(message)
-    for (const call of calls) {
-      const id = call.tool_call_id ?? `${message.id}:${call.name}`
-      if (pendingSteps.some((step) => step.id === id)) continue
+    calls.forEach((call, index) => {
+      // Index-qualify the fallback id so two same-named calls without a
+      // tool_call_id in one round don't collide and collapse into one step.
+      const id = call.tool_call_id ?? `${message.id}:${call.name}:${index}`
+      if (pendingSteps.some((step) => step.id === id)) return
       pendingSteps.push({
         id,
         name: call.name,
@@ -219,7 +221,7 @@ export function buildTranscript(
         status: "running",
         arguments: call.arguments,
       })
-    }
+    })
 
     if (isToolCallOnlyAssistant(message)) {
       continue

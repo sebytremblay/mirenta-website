@@ -214,9 +214,13 @@ export function ChatConversation({
   }
 
   function handleCancel() {
-    if (!streamingMessage) return
     setSessionError(null)
+    // Always abort the local stream first — an assistant row may not exist
+    // yet (still waiting for the first SSE event), in which case there is
+    // nothing to tell the API to cancel, but the client-side fetch still
+    // needs to stop.
     cancelStream()
+    if (!streamingMessage) return
     startCancelTransition(async () => {
       const result = await cancelMessageAction(
         streamingMessage.id,

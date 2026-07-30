@@ -31,7 +31,10 @@ export function ChatWelcome() {
 
   // Show the live thread immediately while the URL catches up to /chat/[id].
   // Session is already owned by the provider — do not re-bind props into it.
-  if (session?.isStreaming) {
+  // Keep showing it even after the turn finishes (fast responses can resolve
+  // before router.replace's navigation lands), so we don't flash back to the
+  // empty welcome form.
+  if (session?.isStreaming || (session && session.messages.length > 0)) {
     return (
       <ChatConversation
         conversation={session.conversation}

@@ -121,8 +121,16 @@ export function ChatSessionProvider({
       abortRef.current = abort
       trackedAssistantRef.current = null
 
+      // Point the leaf at the optimistic message so buildTranscript (which
+      // walks parent pointers from current_leaf_message_id) shows it right
+      // away, instead of waiting for the real `user_message` SSE event.
+      const optimisticConversation: models.IConversation = {
+        ...conversation,
+        current_leaf_message_id: optimisticId,
+      }
+
       const initial: ChatSseState = {
-        conversation,
+        conversation: optimisticConversation,
         messages,
         error: null,
         finished: false,
@@ -130,7 +138,7 @@ export function ChatSessionProvider({
       }
 
       setSession({
-        conversation,
+        conversation: optimisticConversation,
         messages,
         error: null,
         isStreaming: true,
@@ -146,7 +154,11 @@ export function ChatSessionProvider({
             optimisticUserId: optimisticId,
             onState: (next) => {
               applySseState(next)
+              // Only track once, on the terminal event — intermediate
+              // `assistant_message` events (tool-call rounds) also carry an
+              // assistantMessageId and would otherwise double/triple-fire this.
               if (
+                next.finished &&
                 next.assistantMessageId &&
                 trackedAssistantRef.current !== next.assistantMessageId
               ) {

@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server"
 import { apiUrl } from "@/lib/api/client"
+import { formatApiErrorDetail } from "@/lib/utils"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -70,8 +71,9 @@ export async function POST(
     const text = await upstream.text().catch(() => "")
     let detail = text || `Request failed with status ${upstream.status}`
     try {
-      const parsed = JSON.parse(text) as { detail?: unknown }
-      if (parsed?.detail != null) detail = String(parsed.detail)
+      const parsed = JSON.parse(text) as unknown
+      const formatted = formatApiErrorDetail(parsed)
+      if (formatted) detail = formatted
     } catch {
       /* keep text */
     }

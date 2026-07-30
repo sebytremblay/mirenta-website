@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import { applyChatSseEvent, type ChatSseState } from "../apply-sse-event"
 import { parseChatSseData, readChatSseStream } from "../sse"
+import { buildTranscript } from "../active-path"
+import { formatApiErrorDetail } from "../../utils"
 
 function baseMessage(
   overrides: Partial<models.IMessage> & Pick<models.IMessage, "id" | "role">
@@ -138,6 +140,64 @@ async function main() {
     events.push(event)
   }
   assert.deepEqual(events, [{ type: "title", title: "Greeting" }])
+
+  // sse-starlette (the FastAPI backend) defaults to "\r\n" line/frame
+  // separators — make sure the reader doesn't drop those events.
+  const crlfStream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      const encoder = new TextEncoder()
+      const payloadA = JSON.stringify({ type: "token", text: "a", message_id: "m-asst" })
+      const payloadB = JSON.stringify({ type: "token", text: "b", message_id: "m-asst" })
+      controller.enqueue(encoder.encode(`data: ${payloadA}\r\n\r\n`))
+      // Split across two chunks to also exercise the cross-chunk buffer path.
+      controller.enqueue(encoder.encode(`data: ${payloadB}\r`))
+      controller.enqueue(encoder.encode(`\n\r\n`))
+      controller.close()
+    },
+  })
+  const crlfEvents = []
+  for await (const event of readChatSseStream(crlfStream)) {
+    crlfEvents.push(event)
+  }
+  assert.deepEqual(crlfEvents, [
+    { type: "token", text: "a", message_id: "m-asst" },
+    { type: "token", text: "b", message_id: "m-asst" },
+  ])
+
+  // Two identical tool calls without a tool_call_id in the same round must
+  // become two separate steps, not collapse into one.
+  const duplicateCallsMessage = baseMessage({
+    id: "m-tools",
+    role: "assistant",
+    parent_message_id: "m-user",
+    status: "complete",
+    content: [
+      { type: "tool_call", tool_call_id: null, name: "web_search", arguments: { q: "a" } },
+      { type: "tool_call", tool_call_id: null, name: "web_search", arguments: { q: "b" } },
+    ],
+  })
+  const answerMessage = baseMessage({
+    id: "m-answer",
+    role: "assistant",
+    parent_message_id: "m-tools",
+    status: "complete",
+    content: [{ type: "text", text: "done" }],
+    text_content: "done",
+  })
+  const transcript = buildTranscript(
+    [user, duplicateCallsMessage, answerMessage],
+    "m-answer"
+  )
+  const answerItem = transcript.find((item) => item.type === "assistant")
+  assert.equal(answerItem?.type === "assistant" && answerItem.steps.length, 2)
+
+  // FastAPI validation errors send `detail` as an array of {msg} objects.
+  assert.equal(
+    formatApiErrorDetail({ detail: [{ msg: "field required" }] }),
+    "field required"
+  )
+  assert.equal(formatApiErrorDetail({ detail: "Not found" }), "Not found")
+  assert.equal(formatApiErrorDetail({}), null)
 
   console.log("sse tests passed")
 }
