@@ -20,6 +20,7 @@ export function ChatComposer({
   autoFocus = false,
   disabled = false,
   isStreaming = false,
+  isStopping = false,
 }: {
   className?: string
   placeholder?: string
@@ -29,6 +30,8 @@ export function ChatComposer({
   autoFocus?: boolean
   disabled?: boolean
   isStreaming?: boolean
+  /** Cancel accepted locally, waiting on the API to confirm. */
+  isStopping?: boolean
 }) {
   const [value, setValue] = useState("")
   const [submitting, setSubmitting] = useState(false)
@@ -85,19 +88,27 @@ export function ChatComposer({
         )}
         aria-label="Message"
       />
-      {isStreaming && onCancel ? (
+      {(isStreaming || isStopping) && onCancel ? (
+        // Stop stays a first-class control for the whole turn — long agent
+        // turns are exactly when the user needs it — and flips optimistically
+        // so the click registers before the API confirms.
         <Button
           type="button"
           size="icon-sm"
           variant="ghost"
           onClick={() => void onCancel()}
+          disabled={isStopping}
           className={cn(
             "absolute right-2.5 size-8 text-muted-foreground hover:text-foreground",
             rounded === "full" ? "bottom-2" : "bottom-2.5"
           )}
-          aria-label="Stop generating"
+          aria-label={isStopping ? "Stopping" : "Stop generating"}
         >
-          <SquareIcon className="size-3.5 fill-current" />
+          {isStopping ? (
+            <Loader2Icon className="size-4 animate-spin" />
+          ) : (
+            <SquareIcon className="size-3.5 fill-current" />
+          )}
         </Button>
       ) : (
         <Button

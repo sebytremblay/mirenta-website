@@ -4,6 +4,7 @@ import type { Components } from "react-markdown"
 import ReactMarkdown from "react-markdown"
 import remarkGfm from "remark-gfm"
 
+import { AgentPlan } from "@/components/chat/agent-plan"
 import { AgentSteps } from "@/components/chat/agent-steps"
 import { CreatedResourceAttachments } from "@/components/chat/created-resource-attachment"
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
@@ -23,6 +24,7 @@ import {
 import {
   isInFlight,
   messageText,
+  visibleSteps,
   type AgentStep,
   type TranscriptItem,
 } from "@/lib/chat/active-path"
@@ -30,6 +32,7 @@ import {
   createdResourcesFromSteps,
   type CreatedLibraryResource,
 } from "@/lib/chat/created-resources"
+import type { PlanItem } from "@/lib/chat/plan"
 import { cn } from "@/lib/utils"
 
 function formatMarkerTime(iso: string): string {
@@ -152,17 +155,20 @@ function ThinkingDots() {
 function AssistantBody({
   message,
   steps,
+  plan,
   onOpenResource,
   activeResourceId,
 }: {
   message: models.IMessage
   steps: AgentStep[]
+  plan: PlanItem[]
   onOpenResource?: (resource: CreatedLibraryResource) => void
   activeResourceId?: string | null
 }) {
   const text = messageText(message)
   const streaming = isInFlight(message.status)
   const resources = createdResourcesFromSteps(steps)
+  const timeline = visibleSteps(steps)
 
   const attachments =
     resources.length > 0 ? (
@@ -173,6 +179,19 @@ function AssistantBody({
       />
     ) : null
 
+  // Live turns keep every step visible; finished ones collapse to a summary
+  // line so a long research turn doesn't bury its own answer.
+  const progress = (
+    <>
+      <AgentPlan plan={plan} />
+      <AgentSteps
+        steps={timeline}
+        collapsed={!streaming}
+        durationMs={message.latency_ms}
+      />
+    </>
+  )
+
   if (message.status === "error") {
     const detail =
       message.error &&
@@ -182,20 +201,26 @@ function AssistantBody({
         : "Something went wrong generating a response."
     return (
       <div className="flex flex-col gap-2.5">
-        <AgentSteps steps={steps} />
+        {progress}
         {attachments}
+        {/* Errors render in the bubble, never as a toast: a toast vanishes and
+            leaves a half-finished message with no explanation. */}
+        {text.trim() ? <ChatMarkdown text={text} /> : null}
         <p className="text-[15px] leading-relaxed text-destructive">{detail}</p>
       </div>
     )
   }
 
-  if (message.status === "cancelled" && !text.trim()) {
+  if (message.status === "cancelled") {
     return (
       <div className="flex flex-col gap-2.5">
-        <AgentSteps steps={steps} />
+        {progress}
         {attachments}
-        <p className="text-[15px] leading-relaxed text-muted-foreground">
-          Generation stopped.
+        {/* Partial text survives a cancel — the backend persists it and the
+            user may well have wanted what got written before they stopped. */}
+        {text.trim() ? <ChatMarkdown text={text} /> : null}
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {text.trim() ? "Stopped." : "Generation stopped."}
         </p>
       </div>
     )
@@ -204,17 +229,17 @@ function AssistantBody({
   if (!text.trim() && streaming) {
     return (
       <div className="flex flex-col gap-2.5">
-        <AgentSteps steps={steps} />
+        {progress}
         {attachments}
         {/* Steps already communicate progress; keep dots only when none yet. */}
-        {steps.length === 0 ? <ThinkingDots /> : null}
+        {timeline.length === 0 && plan.length === 0 ? <ThinkingDots /> : null}
       </div>
     )
   }
 
   return (
     <div className="flex flex-col gap-2.5">
-      <AgentSteps steps={steps} />
+      {progress}
       {attachments}
       {text.trim() ? (
         <div
@@ -277,6 +302,7 @@ export function ChatThread({
                             <AssistantBody
                               message={message}
                               steps={item.steps}
+                              plan={item.plan}
                               onOpenResource={onOpenResource}
                               activeResourceId={activeResourceId}
                             />

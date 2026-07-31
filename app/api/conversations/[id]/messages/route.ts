@@ -6,6 +6,14 @@ export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
 /**
+ * Turns are long. A research delegation (`task`) emits its tool call and then
+ * nothing at all — no token frames — until the subagent returns, which can be
+ * tens of seconds, so the default function timeout is not enough headroom.
+ * The hosting plan's own ceiling still applies on top of this.
+ */
+export const maxDuration = 300
+
+/**
  * Proxies POST /conversations/{id}/messages as text/event-stream.
  *
  * Chat turns stream over SSE (Bearer JWT). The API base URL stays server-only;

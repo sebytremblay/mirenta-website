@@ -1,3 +1,9 @@
+import {
+  planFromToolCalls,
+  PLAN_TOOL_NAME,
+  type PlanItem,
+} from "@/lib/chat/plan"
+
 /** Walk `parent_message_id` from leaf → root; return root → leaf order. */
 export function activePath(
   messages: models.IMessage[],
@@ -45,37 +51,78 @@ function toolResultParts(
   )
 }
 
+/**
+ * Agent scratchpad tools. These operate on turn-scoped graph state, not on
+ * anything the user can open afterwards, so they all collapse into one generic
+ * step instead of being itemized. Their arguments are never previewed — a
+ * `write_file` call carries the entire file body on the wire.
+ */
+const SCRATCHPAD_TOOLS = new Set([
+  "write_file",
+  "read_file",
+  "edit_file",
+  "delete",
+  "ls",
+  "glob",
+  "grep",
+])
+
+/** Research delegation to a subagent — the one long-running step. */
+const DELEGATION_TOOL = "task"
+
+const TOOL_COPY: Record<string, { running: string; done: string }> = {
+  search_knowledge: {
+    running: "Searching knowledge…",
+    done: "Searched knowledge",
+  },
+  web_search: {
+    running: "Searching the web…",
+    done: "Searched the web",
+  },
+  create_list: {
+    running: "Creating list…",
+    done: "Created list",
+  },
+  create_knowledge: {
+    running: "Creating doc…",
+    done: "Created doc",
+  },
+  append_list_item: {
+    running: "Adding to list…",
+    done: "Added to list",
+  },
+  update_list_item: {
+    running: "Updating list item…",
+    done: "Updated list item",
+  },
+  [DELEGATION_TOOL]: {
+    running: "Researching…",
+    done: "Finished research",
+  },
+  [PLAN_TOOL_NAME]: {
+    running: "Planning…",
+    done: "Updated plan",
+  },
+}
+
+const SCRATCHPAD_COPY = { running: "Working…", done: "Worked" }
+
+export type AgentStepKind = "tool" | "scratchpad" | "plan" | "delegation"
+
+export function toolStepKind(name: string): AgentStepKind {
+  if (name === PLAN_TOOL_NAME) return "plan"
+  if (name === DELEGATION_TOOL) return "delegation"
+  if (SCRATCHPAD_TOOLS.has(name)) return "scratchpad"
+  return "tool"
+}
+
 /** Friendly copy for known tools; falls back to a humanized name. */
 export function toolStepLabel(name: string, done = false): string {
-  const known: Record<string, { running: string; done: string }> = {
-    search_knowledge: {
-      running: "Searching knowledge…",
-      done: "Searched knowledge",
-    },
-    web_search: {
-      running: "Searching the web…",
-      done: "Searched the web",
-    },
-    create_list: {
-      running: "Creating list…",
-      done: "Created list",
-    },
-    create_knowledge: {
-      running: "Creating doc…",
-      done: "Created doc",
-    },
-    append_list_item: {
-      running: "Adding to list…",
-      done: "Added to list",
-    },
-    update_list_item: {
-      running: "Updating list item…",
-      done: "Updated list item",
-    },
-  }
-
-  const entry = known[name]
+  const entry = TOOL_COPY[name]
   if (entry) return done ? entry.done : entry.running
+  if (SCRATCHPAD_TOOLS.has(name)) {
+    return done ? SCRATCHPAD_COPY.done : SCRATCHPAD_COPY.running
+  }
 
   const pretty = name
     .split(/[_-]+/)
@@ -86,6 +133,67 @@ export function toolStepLabel(name: string, done = false): string {
   return done ? pretty || "Tool" : `${pretty || "Tool"}…`
 }
 
+const MAX_DETAIL_LENGTH = 140
+
+/** Which argument reads as a human summary of what the tool is doing. */
+const DETAIL_ARG_BY_TOOL: Record<string, readonly string[]> = {
+  [DELEGATION_TOOL]: ["description"],
+  web_search: ["query"],
+  search_knowledge: ["query"],
+  create_list: ["name"],
+  create_knowledge: ["title"],
+}
+
+/** Typed as an object on the wire, but tolerate a JSON string. */
+function argumentsRecord(value: unknown): Record<string, unknown> | null {
+  if (typeof value === "string") {
+    const trimmed = value.trim()
+    if (!trimmed.startsWith("{")) return null
+    try {
+      const parsed: unknown = JSON.parse(trimmed)
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return null
+      }
+      return parsed as Record<string, unknown>
+    } catch {
+      return null
+    }
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null
+  return value as Record<string, unknown>
+}
+
+export function truncate(value: string, max: number): string {
+  if (value.length <= max) return value
+  return `${value.slice(0, max - 1).trimEnd()}…`
+}
+
+/**
+ * A short, user-readable subject pulled from the call's arguments — "Acme
+ * funding history" rather than `task(subagent_type=research)`. Scratchpad
+ * calls deliberately return null: their arguments are implementation detail
+ * (and potentially a whole file body).
+ */
+export function toolStepDetail(
+  name: string,
+  args: models.Json | undefined
+): string | null {
+  if (toolStepKind(name) === "scratchpad") return null
+  const keys = DETAIL_ARG_BY_TOOL[name]
+  if (!keys) return null
+
+  const record = argumentsRecord(args)
+  if (!record) return null
+
+  for (const key of keys) {
+    const value = record[key]
+    if (typeof value === "string" && value.trim()) {
+      return truncate(value.trim().replace(/\s+/g, " "), MAX_DETAIL_LENGTH)
+    }
+  }
+  return null
+}
+
 export type AgentStepStatus = "running" | "done" | "error"
 
 export type AgentStep = {
@@ -93,6 +201,11 @@ export type AgentStep = {
   name: string
   label: string
   status: AgentStepStatus
+  kind: AgentStepKind
+  /** Human-readable subject from the arguments, when the tool has one. */
+  detail?: string | null
+  /** When the call was issued — drives the elapsed-time hint on long waits. */
+  startedAt?: string
   arguments?: models.Json
   /** Created row object on success; error string on failure. */
   output?: models.Json | string
@@ -100,7 +213,13 @@ export type AgentStep = {
 
 export type TranscriptItem =
   | { type: "user"; message: models.IMessage }
-  | { type: "assistant"; message: models.IMessage; steps: AgentStep[] }
+  | {
+      type: "assistant"
+      message: models.IMessage
+      steps: AgentStep[]
+      /** Current `write_todos` checklist for the turn; `[]` when unplanned. */
+      plan: PlanItem[]
+    }
 
 function isAnswerAssistant(message: models.IMessage): boolean {
   const calls = toolCallParts(message)
@@ -199,6 +318,7 @@ export function buildTranscript(
             name: "tool",
             label: toolStepLabel("tool", true),
             status,
+            kind: "tool",
             output: result.output,
           })
         }
@@ -219,6 +339,9 @@ export function buildTranscript(
         name: call.name,
         label: toolStepLabel(call.name, false),
         status: "running",
+        kind: toolStepKind(call.name),
+        detail: toolStepDetail(call.name, call.arguments),
+        startedAt: message.created_at,
         arguments: call.arguments,
       })
     })
@@ -232,6 +355,7 @@ export function buildTranscript(
         type: "assistant",
         message,
         steps: pendingSteps,
+        plan: planFromToolCalls(pendingSteps),
       })
       pendingSteps = []
     }
@@ -246,11 +370,52 @@ export function buildTranscript(
         type: "assistant",
         message: placeholderAssistant(seed),
         steps: pendingSteps,
+        plan: planFromToolCalls(pendingSteps),
       })
     }
   }
 
   return items
+}
+
+/**
+ * Steps to render in the timeline.
+ *
+ * `write_todos` calls are dropped — they render as the plan checklist instead
+ * of as a step. Consecutive scratchpad calls collapse into one chip so an
+ * agent that writes six notes doesn't produce six identical rows.
+ */
+export function visibleSteps(steps: readonly AgentStep[]): AgentStep[] {
+  const visible: AgentStep[] = []
+
+  for (const step of steps) {
+    if (step.kind === "plan") continue
+
+    const previous = visible[visible.length - 1]
+    if (step.kind === "scratchpad" && previous?.kind === "scratchpad") {
+      // Worst status wins: a run is still running until every call in it
+      // resolves, and an error anywhere in the run surfaces on the chip.
+      const status: AgentStepStatus =
+        previous.status === "error" || step.status === "error"
+          ? "error"
+          : previous.status === "running" || step.status === "running"
+            ? "running"
+            : "done"
+      visible[visible.length - 1] = {
+        ...previous,
+        status,
+        label: toolStepLabel(previous.name, status !== "running"),
+        // The merged chip is deliberately opaque — see SCRATCHPAD_TOOLS.
+        arguments: undefined,
+        output: undefined,
+      }
+      continue
+    }
+
+    visible.push(step)
+  }
+
+  return visible
 }
 
 /** Active-path messages suitable for the chat bubble UI. */

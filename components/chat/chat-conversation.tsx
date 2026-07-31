@@ -274,6 +274,7 @@ export function ChatConversation({
               onCancel={handleCancel}
               disabled={composerBusy}
               isStreaming={Boolean(streamingMessage) || isStreaming}
+              isStopping={isCancelPending}
             />
           </div>
         </div>
