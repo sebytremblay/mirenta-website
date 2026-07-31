@@ -9,7 +9,7 @@ Router for the Next.js App Router tree. `AGENTS.md` already covers: `proxy.ts` (
   - Icon-rail flyouts (shadcn `DropdownMenu`, `side="right"`) open from Chats / Lists / Docs — selecting a name navigates; the rail itself stays put.
   - `settings/page.tsx` assumes `orgs[0]` is the org (single-org-per-user model) — no org switcher.
 - **`auth/callback/route.ts`** — exchanges the code, then redirects to the `next` query param (default `/chat`).
-- **`api/conversations/[id]/messages/route.ts`** — cookie session → Bearer → proxies Mirenta `text/event-stream` for chat turns.
+- **`api/conversations/[id]/messages/route.ts`** — cookie session → Bearer → proxies Mirenta `text/event-stream` for chat turns. Sets `maxDuration` because a turn can go silent for tens of seconds while a `task` delegation runs; the hosting plan's own ceiling still applies on top.
 
 ## Other routes
 

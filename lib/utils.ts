@@ -24,6 +24,22 @@ export function formatDate(value: string | null) {
   })
 }
 
+/** Compact wall-clock duration for agent turns: "8s", "1m 12s", "1h 4m". */
+export function formatDuration(ms: number | null | undefined): string | null {
+  if (ms == null || !Number.isFinite(ms) || ms < 0) return null
+
+  const totalSeconds = Math.round(ms / 1000)
+  if (totalSeconds < 60) return `${totalSeconds}s`
+
+  const minutes = Math.floor(totalSeconds / 60)
+  const seconds = totalSeconds % 60
+  if (minutes < 60) return seconds ? `${minutes}m ${seconds}s` : `${minutes}m`
+
+  const hours = Math.floor(minutes / 60)
+  const restMinutes = minutes % 60
+  return restMinutes ? `${hours}h ${restMinutes}m` : `${hours}h`
+}
+
 /**
  * Extract a human-readable error message from a parsed FastAPI-style JSON
  * error body (`{ detail: ... }`). FastAPI validation errors send

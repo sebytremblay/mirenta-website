@@ -94,6 +94,30 @@ export async function revalidateChatAction(
   revalidatePath("/chat", "layout")
 }
 
+/**
+ * Re-read a conversation + its messages from the API.
+ *
+ * A turn can outlive the tab that started it (deep-agent research turns run
+ * for tens of seconds and people navigate away), and the SSE generator lives
+ * in whichever API worker took the POST — there is no stream to re-attach to.
+ * The client polls this after a reload while the leaf is still `streaming`.
+ * Read-only: no revalidation, no analytics.
+ */
+export async function refreshConversationAction(
+  conversationId: string
+): Promise<ChatActionResult> {
+  try {
+    const { accessToken } = await requireAccessToken()
+    const [messages, conversation] = await Promise.all([
+      listMessages(accessToken, conversationId),
+      getConversation(accessToken, conversationId),
+    ])
+    return { error: null, conversation, messages }
+  } catch (error) {
+    return { error: actionError(error) }
+  }
+}
+
 export async function cancelMessageAction(
   messageId: string,
   conversationId: string
